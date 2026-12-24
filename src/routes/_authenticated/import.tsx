@@ -3,9 +3,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { toast } from "sonner";
-import { TwButton, TwLabel } from "@/components/ui/tw";
+import { TwButton, TwInput, TwLabel } from "@/components/ui/tw";
 import { safeFileName, uploadFile } from "@/lib/files";
 import { importData, importStatus } from "@/lib/import.functions";
+import { openOldSite } from "@/lib/old-site";
 import { getMe } from "@/lib/users.functions";
 
 export const Route = createFileRoute("/_authenticated/import")({
@@ -40,6 +41,54 @@ function ImportPage() {
     },
     onError: (error: Error) => toast.error(error.message),
   });
+
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [withData, setWithData] = useState(false);
+  const [progress, setProgress] = useState<string | null>(null);
+
+  async function copyFromOldSite() {
+    setProgress("Signing in to the old site...");
+    try {
+      const old = await openOldSite(username, password);
+      try {
+        if (withData) {
+          setProgress("Copying shipments, shows and people...");
+          const done = await run({ data: { json: await old.exportData(), replace: true } });
+          await queryClient.invalidateQueries();
+          toast.success(
+            `Copied ${done.shipments} shipments, ${done.shows} shows and ${done.members} people.`,
+          );
+        }
+        const { missing: files } = await importStatus();
+        let copied = 0;
+        for (const [i, file] of files.entries()) {
+          setProgress(`Copying file ${i + 1} of ${files.length}...`);
+          try {
+            await uploadFile(file.path, await old.getFile(file.path, file.name));
+            copied += 1;
+          } catch (error) {
+            console.error(error);
+            toast.error(`Couldn't copy ${file.name}.`);
+          }
+        }
+        toast.success(
+          files.length
+            ? `Copied ${copied} of ${files.length} files.`
+            : "All files are already here.",
+        );
+      } finally {
+        await old.signOut();
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "The copy didn't finish.");
+    } finally {
+      setPassword("");
+      setWithData(false);
+      setProgress(null);
+      await queryClient.invalidateQueries({ queryKey: ["import-status"] });
+    }
+  }
 
   async function addFiles(list: FileList | null) {
     if (!list) return;
@@ -81,7 +130,61 @@ function ImportPage() {
     <main className="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6 lg:px-8">
       <h1 className="text-2xl font-bold tracking-tight text-foreground">Import from Lovable</h1>
 
-      <section className="mt-6 rounded-2xl border border-border bg-card p-6">
+      <form
+        className="mt-6 rounded-2xl border border-border bg-card p-6"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void copyFromOldSite();
+        }}
+      >
+        <h2 className="text-base font-semibold text-foreground">Copy from the old site</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Use an admin login from the old LogiTrak. It goes only to the old site and isn't saved.
+        </p>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <div>
+            <TwLabel htmlFor="old-username">Old username</TwLabel>
+            <TwInput
+              id="old-username"
+              className="mt-2"
+              autoComplete="off"
+              autoCapitalize="none"
+              value={username}
+              onChange={(event) => setUsername(event.target.value)}
+            />
+          </div>
+          <div>
+            <TwLabel htmlFor="old-password">Old password</TwLabel>
+            <TwInput
+              id="old-password"
+              className="mt-2"
+              type="password"
+              autoComplete="off"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+            />
+          </div>
+        </div>
+        <label className="mt-4 flex items-center gap-2 text-sm text-foreground">
+          <input
+            type="checkbox"
+            checked={withData}
+            onChange={(event) => setWithData(event.target.checked)}
+          />
+          Also copy the data again and replace all shipments and shows on this site
+        </label>
+        <TwButton
+          type="submit"
+          className="mt-4"
+          disabled={!username.trim() || !password || progress !== null}
+        >
+          {progress ?? (withData ? "Copy data and files" : "Copy missing files")}
+        </TwButton>
+      </form>
+
+      <h2 className="mt-10 text-sm font-semibold text-muted-foreground">Or do it by hand</h2>
+
+      <section className="mt-3 rounded-2xl border border-border bg-card p-6">
         <h2 className="text-base font-semibold text-foreground">1. Data</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           Paste the copied result here. This site has {shipments} shipments now.
