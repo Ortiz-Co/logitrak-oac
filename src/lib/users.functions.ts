@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireAppAuth } from "@/lib/supabase-auth-middleware";
 import { z } from "zod";
-import { initialsFrom, normalizeUsername, usernameToEmail } from "./username";
+import { initialsFrom } from "./username";
 
 export type AppUser = {
   id: string;
@@ -13,18 +13,28 @@ export type AppUser = {
   is_active: boolean;
   created_at: string;
   password: string | null;
+  email: string | null;
+  uses_microsoft: boolean;
 };
+
+export type PendingMember = {
+  email: string;
+  first_name: string;
+  last_name: string;
+  role: "admin" | "user";
+};
+
+const workEmail = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .email("Enter a valid work email")
+  .max(200);
 
 const newUserInput = z.object({
   first_name: z.string().trim().min(1, "First name is required").max(60),
   last_name: z.string().trim().min(1, "Last name is required").max(60),
-  username: z
-    .string()
-    .trim()
-    .min(3, "Username must be at least 3 characters")
-    .max(40)
-    .regex(/^[A-Za-z0-9._-]+$/, "Use letters, numbers, dots, dashes or underscores"),
-  password: z.string().min(8, "Password must be at least 8 characters").max(72),
+  email: workEmail,
   role: z.enum(["admin", "user"]).default("user"),
 });
 
@@ -58,14 +68,33 @@ export const listUsers = createServerFn({ method: "GET" })
       .from("user_credentials")
       .select("user_id, password");
     const passwordFor = new Map((creds ?? []).map((c) => [c.user_id, c.password]));
+    const { data: emails } = await context.supabase
+      .from("member_emails")
+      .select("email, profile_id, claimed_at");
+    const emailFor = new Map((emails ?? []).map((e) => [e.profile_id, e]));
     return (profiles ?? []).map((p) => ({
       ...p,
       role: (roleFor.get(p.id) ?? "user") as "admin" | "user",
       password: passwordFor.get(p.id) ?? null,
+      email: emailFor.get(p.id)?.email ?? null,
+      uses_microsoft: Boolean(emailFor.get(p.id)?.claimed_at),
     })) as AppUser[];
   });
 
-export const createAppUser = createServerFn({ method: "POST" })
+/** People an admin added who haven't signed in with Microsoft yet. */
+export const listPendingMembers = createServerFn({ method: "GET" })
+  .middleware([requireAppAuth])
+  .handler(async ({ context }) => {
+    const { data, error } = await context.supabase
+      .from("member_emails")
+      .select("email, first_name, last_name, role")
+      .is("profile_id", null)
+      .order("created_at", { ascending: true });
+    if (error) throw new Error(error.message);
+    return (data ?? []) as PendingMember[];
+  });
+
+export const addMember = createServerFn({ method: "POST" })
   .middleware([requireAppAuth])
   .inputValidator((input: unknown) => newUserInput.parse(input))
   .handler(async ({ data, context }) => {
@@ -74,69 +103,53 @@ export const createAppUser = createServerFn({ method: "POST" })
       _role: "admin",
     });
     if (!isAdmin) throw new Error("Only admins can add users");
-
-    const username = normalizeUsername(data.username);
-    if (username.length < 3) throw new Error("Username is not valid");
-
-    // Sign the account up with the public key so this works on any host,
-    // without needing the private service-role key.
-    const supabaseUrl = process.env["SUPABASE_URL"];
-    const publishableKey = process.env["SUPABASE_PUBLISHABLE_KEY"];
-    if (!supabaseUrl || !publishableKey) throw new Error("Backend is not configured.");
-
-    const { createClient } = await import("@supabase/supabase-js");
-    const signupClient = createClient(supabaseUrl, publishableKey, {
-      global: {
-        fetch: (input, init) => {
-          const headers = new Headers(init?.headers);
-          if (headers.get("Authorization") === `Bearer ${publishableKey}`) {
-            headers.delete("Authorization");
-          }
-          headers.set("apikey", publishableKey);
-          return fetch(input, { ...init, headers });
-        },
-      },
-      auth: { storage: undefined, persistSession: false, autoRefreshToken: false },
+    const { error } = await context.supabase.from("member_emails").insert({
+      ...data,
+      initials: initialsFrom(data.first_name, data.last_name, data.email),
     });
-
-    const { data: created, error } = await signupClient.auth.signUp({
-      email: usernameToEmail(username),
-      password: data.password,
-      options: {
-        data: { username, first_name: data.first_name, last_name: data.last_name },
-      },
-    });
-    if (error || !created.user) {
-      throw new Error(
-        error?.message?.toLowerCase().includes("already")
-          ? "That username is already taken"
-          : (error?.message ?? "Could not create the account"),
-      );
+    if (error) {
+      throw new Error(error.code === "23505" ? "That email is already added" : error.message);
     }
-
-    const initials = initialsFrom(data.first_name, data.last_name, username);
-    const { error: profileError } = await context.supabase.from("profiles").insert({
-      id: created.user.id,
-      username,
-      first_name: data.first_name,
-      last_name: data.last_name,
-      initials,
-    });
-    if (profileError) {
-      throw new Error(
-        profileError.code === "23505" ? "That username is already taken" : profileError.message,
-      );
-    }
-    await context.supabase
-      .from("user_roles")
-      .insert({ user_id: created.user.id, role: data.role });
-    await context.supabase
-      .from("user_credentials")
-      .upsert({ user_id: created.user.id, password: data.password });
-
-    return { id: created.user.id, username, initials };
+    return { email: data.email };
   });
 
+export const removePendingMember = createServerFn({ method: "POST" })
+  .middleware([requireAppAuth])
+  .inputValidator((input: unknown) => z.object({ email: workEmail }).parse(input))
+  .handler(async ({ data, context }) => {
+    const { data: removed, error } = await context.supabase
+      .from("member_emails")
+      .delete()
+      .eq("email", data.email)
+      .is("profile_id", null)
+      .select("email");
+    if (error) throw new Error(error.message);
+    if (!removed?.length) throw new Error("That person has already signed in. Refresh the page.");
+    return { email: data.email };
+  });
+
+/** Sets the work email an existing person will use to sign in with Microsoft. */
+export const setMemberEmail = createServerFn({ method: "POST" })
+  .middleware([requireAppAuth])
+  .inputValidator((input: unknown) =>
+    z.object({ id: z.string().uuid(), email: workEmail }).parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const { data: isAdmin } = await context.supabase.rpc("has_role", {
+      _user_id: context.userId,
+      _role: "admin",
+    });
+    if (!isAdmin) throw new Error("Only admins can change emails");
+    const { data: changed, error } = await context.supabase
+      .from("member_emails")
+      .upsert({ profile_id: data.id, email: data.email }, { onConflict: "profile_id" })
+      .select("email");
+    if (error) {
+      throw new Error(error.code === "23505" ? "That email is already in use" : error.message);
+    }
+    if (!changed?.length) throw new Error("This person already signs in with Microsoft.");
+    return { id: data.id };
+  });
 
 // Records the password an admin already knows for an account so it can be
 // viewed later. It does not change the login itself.

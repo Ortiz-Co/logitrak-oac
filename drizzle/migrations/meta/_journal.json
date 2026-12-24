@@ -29,6 +29,13 @@
       "when": 1798129800000,
       "tag": "0003_tighten_access_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798131000000,
+      "tag": "0004_microsoft_login",
+      "breakpoints": true
     }
   ]
 }

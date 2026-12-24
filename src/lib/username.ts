@@ -19,10 +19,3 @@ export function initialsFrom(firstName: string, lastName: string, username: stri
   const combined = `${a}${b}`.trim();
   return (combined || username.trim().slice(0, 2)).toUpperCase();
 }
-
-export function generatePassword(length = 12): string {
-  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
-  const bytes = new Uint32Array(length);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes, (n) => alphabet[n % alphabet.length]).join("");
-}

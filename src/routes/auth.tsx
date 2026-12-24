@@ -1,4 +1,4 @@
-import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, isRedirect, redirect, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 
@@ -6,6 +6,7 @@ import oacMark from "@/assets/oac-mark.svg";
 import freightLogo from "@/assets/freighttrak-logo.svg";
 import { supabase } from "@/integrations/supabase/client";
 import { TwButton, TwInput, TwLabel } from "@/components/ui/tw";
+import { checkMembership, readOAuthError, saveSignInNotice, takeSignInNotice } from "@/lib/membership";
 import { usernameToEmail } from "@/lib/username";
 
 export const Route = createFileRoute("/auth")({
@@ -29,10 +30,18 @@ export const Route = createFileRoute("/auth")({
     ],
   }),
   beforeLoad: async () => {
+    const oauthError = readOAuthError();
+    if (oauthError) saveSignInNotice(oauthError);
     try {
       const { data } = await supabase.auth.getUser();
-      if (data.user) throw redirect({ to: "/shows" });
+      if (data.user) {
+        const problem = await checkMembership(data.user.id);
+        if (!problem) throw redirect({ to: "/shows" });
+        saveSignInNotice(problem);
+        await supabase.auth.signOut({ scope: "local" });
+      }
     } catch (error) {
+      if (isRedirect(error)) throw error;
       if (error instanceof Error && error.message.toLowerCase().includes("jwt issued at future")) {
         await supabase.auth.signOut({ scope: "local" });
       }
@@ -47,6 +56,7 @@ function AuthPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [microsoftPending, setMicrosoftPending] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [keepSignedIn, setKeepSignedIn] = useState(true);
 
@@ -64,17 +74,47 @@ function AuthPage() {
     };
   }, []);
 
+  // Explain why a sign-in attempt landed back here.
+  useEffect(() => {
+    const notice = takeSignInNotice();
+    if (notice) setError(notice);
+  }, []);
+
+  async function onMicrosoft() {
+    setError(null);
+    setMicrosoftPending(true);
+    const { error: oauthError } = await supabase.auth.signInWithOAuth({
+      provider: "azure",
+      options: {
+        scopes: "email",
+        redirectTo: `${window.location.origin}/auth`,
+        queryParams: { prompt: "select_account" },
+      },
+    });
+    if (oauthError) {
+      setMicrosoftPending(false);
+      setError("Microsoft sign-in didn't work. Please try again or use your username.");
+    }
+  }
+
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
     setPending(true);
-    const { error: signInError } = await supabase.auth.signInWithPassword({
+    const { data: signedIn, error: signInError } = await supabase.auth.signInWithPassword({
       email: usernameToEmail(username),
       password,
     });
-    setPending(false);
-    if (signInError) {
+    if (signInError || !signedIn.user) {
+      setPending(false);
       setError("Incorrect username or password.");
+      return;
+    }
+    const problem = await checkMembership(signedIn.user.id);
+    setPending(false);
+    if (problem) {
+      await supabase.auth.signOut({ scope: "local" });
+      setError(problem);
       return;
     }
     await navigate({ to: "/shows", replace: true });
@@ -91,6 +131,27 @@ function AuthPage() {
       <main className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto px-4 py-10 sm:px-10">
         <div className="w-full max-w-md rounded-2xl border border-border bg-card p-8 shadow-sm sm:p-10">
           <h1 className="sr-only">Log in</h1>
+
+          <TwButton
+            variant="secondary"
+            className="w-full gap-x-3 py-3 text-base font-semibold"
+            disabled={microsoftPending || pending}
+            onClick={() => void onMicrosoft()}
+          >
+            <svg viewBox="0 0 21 21" className="size-5" aria-hidden="true">
+              <path fill="#f25022" d="M1 1h9v9H1z" />
+              <path fill="#7fba00" d="M11 1h9v9h-9z" />
+              <path fill="#00a4ef" d="M1 11h9v9H1z" />
+              <path fill="#ffb900" d="M11 11h9v9h-9z" />
+            </svg>
+            {microsoftPending ? "Opening Microsoft..." : "Sign in with Microsoft"}
+          </TwButton>
+
+          <div className="my-6 flex items-center gap-3 text-xs text-muted-foreground">
+            <span aria-hidden className="h-px flex-1 bg-border" />
+            or use your username
+            <span aria-hidden className="h-px flex-1 bg-border" />
+          </div>
 
           <form className="space-y-4" onSubmit={onSubmit} noValidate>
             <div>
@@ -153,7 +214,7 @@ function AuthPage() {
               </p>
             ) : null}
 
-            <TwButton type="submit" className="w-full py-3 text-base font-semibold" disabled={pending}>
+            <TwButton type="submit" className="w-full py-3 text-base font-semibold" disabled={pending || microsoftPending}>
               {pending ? "Signing in..." : "Continue"}
             </TwButton>
           </form>

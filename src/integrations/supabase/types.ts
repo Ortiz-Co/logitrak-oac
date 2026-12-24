@@ -146,6 +146,40 @@ export type Database = {
         }
         Relationships: []
       }
+      member_emails: {
+        Row: {
+          claimed_at: string | null
+          created_at: string
+          email: string
+          first_name: string
+          initials: string
+          last_name: string
+          profile_id: string | null
+          role: Database["public"]["Enums"]["app_role"]
+        }
+        ComputedFields: never
+        Insert: {
+          claimed_at?: string | null
+          created_at?: string
+          email: string
+          first_name?: string
+          initials?: string
+          last_name?: string
+          profile_id?: string | null
+          role?: Database["public"]["Enums"]["app_role"]
+        }
+        Update: {
+          claimed_at?: string | null
+          created_at?: string
+          email?: string
+          first_name?: string
+          initials?: string
+          last_name?: string
+          profile_id?: string | null
+          role?: Database["public"]["Enums"]["app_role"]
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           created_at: string
@@ -266,6 +300,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      claim_membership: { Args: never; Returns: string }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]

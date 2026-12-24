@@ -3,17 +3,19 @@ import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/r
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { toast } from "sonner";
-import { ChevronDown, Copy, Eye, EyeOff, RefreshCw } from "lucide-react";
+import { ChevronDown, Copy, Eye, EyeOff } from "lucide-react";
 import { TwButton, TwInput, TwLabel } from "@/components/ui/tw";
 import {
-  createAppUser,
+  addMember,
   getMe,
+  listPendingMembers,
   listUsers,
+  removePendingMember,
   saveUserPassword,
+  setMemberEmail,
   setUserActive,
   type AppUser,
 } from "@/lib/users.functions";
-import { generatePassword, normalizeUsername } from "@/lib/username";
 
 export const Route = createFileRoute("/_authenticated/users")({
   head: () => ({
@@ -21,12 +23,12 @@ export const Route = createFileRoute("/_authenticated/users")({
       { title: "Users | FreightTRAK Admin" },
       {
         name: "description",
-        content: "Create and manage FreightTRAK accounts with usernames and generated passwords.",
+        content: "Add people to FreightTRAK by work email and manage their access.",
       },
       { property: "og:title", content: "Users | FreightTRAK Admin" },
       {
         property: "og:description",
-        content: "Create and manage FreightTRAK accounts with usernames and generated passwords.",
+        content: "Add people to FreightTRAK by work email and manage their access.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -38,13 +40,21 @@ export const Route = createFileRoute("/_authenticated/users")({
 });
 
 const usersQuery = queryOptions({ queryKey: ["users"], queryFn: () => listUsers() });
+const pendingQuery = queryOptions({
+  queryKey: ["pending-members"],
+  queryFn: () => listPendingMembers(),
+});
 const meQuery = queryOptions({ queryKey: ["me"], queryFn: () => getMe() });
 
 function UsersPage() {
   const queryClient = useQueryClient();
   const { data: users } = useQuery(usersQuery);
   const { data: me } = useQuery(meQuery);
-  const create = useServerFn(createAppUser);
+  const { data: pending } = useQuery({ ...pendingQuery, enabled: Boolean(me?.isAdmin) });
+  const create = useServerFn(addMember);
+  const removePending = useServerFn(removePendingMember);
+  const setEmailFor = useServerFn(setMemberEmail);
+  const [emailDraft, setEmailDraft] = useState<Record<string, string>>({});
   const setActive = useServerFn(setUserActive);
   const [shown, setShown] = useState<Record<string, boolean>>({});
   const [draft, setDraft] = useState<Record<string, string>>({});
@@ -52,10 +62,8 @@ function UsersPage() {
 
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
-  const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
   const [role, setRole] = useState<"admin" | "user">("user");
-  const [password, setPassword] = useState(() => generatePassword());
-  const [created, setCreated] = useState<{ username: string; password: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const createMutation = useMutation({
@@ -64,23 +72,43 @@ function UsersPage() {
         data: {
           first_name: firstName,
           last_name: lastName,
-          username: normalizeUsername(username),
-          password,
+          email,
           role,
         },
       }),
-    onSuccess: async (result) => {
-      await queryClient.invalidateQueries({ queryKey: ["users"] });
-      setCreated({ username: result.username, password });
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["pending-members"] });
       setFirstName("");
       setLastName("");
-      setUsername("");
+      setEmail("");
       setRole("user");
-      setPassword(generatePassword());
       setError(null);
-      toast.success("User created");
+      toast.success("Added. They can now sign in with Microsoft.");
     },
     onError: (err: Error) => setError(err.message),
+  });
+
+  const removeMutation = useMutation({
+    mutationFn: (pendingEmail: string) => removePending({ data: { email: pendingEmail } }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["pending-members"] });
+      toast.success("Removed");
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+
+  const emailMutation = useMutation({
+    mutationFn: (vars: { id: string; email: string }) => setEmailFor({ data: vars }),
+    onSuccess: async (_result, vars) => {
+      setEmailDraft((prev) => {
+        const next = { ...prev };
+        delete next[vars.id];
+        return next;
+      });
+      await queryClient.invalidateQueries({ queryKey: ["users"] });
+      toast.success("Work email saved");
+    },
+    onError: (err: Error) => toast.error(err.message),
   });
 
   const accessMutation = useMutation({
@@ -117,8 +145,8 @@ function UsersPage() {
     <main className="px-4 py-8 sm:px-6 lg:px-8">
       <h1 className="text-xl font-bold tracking-tight text-foreground">Users</h1>
       <p className="mt-1 text-sm text-muted-foreground">
-        Create accounts with a username and a generated password. Share the password with the
-        user — it can't be shown again.
+        Add people by work email and they sign in with their Microsoft account. Current users keep
+        their password until the first time they use Microsoft.
       </p>
 
       <div className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)]">
@@ -127,8 +155,8 @@ function UsersPage() {
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
-            if (!firstName.trim() || !lastName.trim() || normalizeUsername(username).length < 3) {
-              setError("First name, last name and a username (3+ characters) are required.");
+            if (!firstName.trim() || !lastName.trim() || !email.trim()) {
+              setError("First name, last name and work email are required.");
               return;
             }
             createMutation.mutate();
@@ -162,35 +190,17 @@ function UsersPage() {
           </div>
 
           <div className="mt-4">
-            <TwLabel htmlFor="new-username">Username</TwLabel>
+            <TwLabel htmlFor="new-email">Work email</TwLabel>
             <div className="mt-2">
               <TwInput
-                id="new-username"
-                value={username}
-                maxLength={40}
+                id="new-email"
+                type="email"
+                value={email}
+                maxLength={200}
                 autoCapitalize="none"
-                placeholder="jsmith"
-                onChange={(event) => setUsername(event.target.value)}
+                placeholder="name@ortizandco.com"
+                onChange={(event) => setEmail(event.target.value)}
               />
-            </div>
-          </div>
-
-          <div className="mt-4">
-            <TwLabel htmlFor="new-password">Password</TwLabel>
-            <div className="mt-2 flex items-center gap-2">
-              <TwInput
-                id="new-password"
-                value={password}
-                maxLength={72}
-                onChange={(event) => setPassword(event.target.value)}
-              />
-              <TwButton
-                variant="secondary"
-                aria-label="Generate a new password"
-                onClick={() => setPassword(generatePassword())}
-              >
-                <RefreshCw className="h-4 w-4" />
-              </TwButton>
             </div>
           </div>
 
@@ -218,43 +228,19 @@ function UsersPage() {
 
           <div className="mt-6">
             <TwButton type="submit" disabled={createMutation.isPending}>
-              {createMutation.isPending ? "Creating..." : "Create user"}
+              {createMutation.isPending ? "Adding..." : "Add user"}
             </TwButton>
           </div>
-
-          {created ? (
-            <div className="mt-6 rounded-xl bg-muted p-4 text-sm">
-              <p className="font-semibold text-foreground">Account created</p>
-              <p className="mt-1 text-muted-foreground">
-                Username: <span className="font-medium text-foreground">{created.username}</span>
-              </p>
-              <p className="text-muted-foreground">
-                Password: <span className="num font-medium text-foreground">{created.password}</span>
-              </p>
-              <TwButton
-                variant="secondary"
-                className="mt-3"
-                onClick={() => {
-                  navigator.clipboard
-                    .writeText(`${created.username} / ${created.password}`)
-                    .then(() => toast.success("Copied"))
-                    .catch(() => toast.error("Couldn't copy"));
-                }}
-              >
-                <Copy className="h-4 w-4" />
-                Copy
-              </TwButton>
-            </div>
-          ) : null}
         </form>
 
         <div>
-        <div className="overflow-hidden rounded-2xl bg-card shadow-sm ring-1 ring-border">
+        <div className="overflow-x-auto rounded-2xl bg-card shadow-sm ring-1 ring-border">
           <table className="w-full divide-y divide-border text-sm">
             <thead>
               <tr className="text-left text-xs font-semibold text-muted-foreground uppercase">
                 <th className="px-4 py-3">Name</th>
                 <th className="px-4 py-3">Username</th>
+                <th className="px-4 py-3">Work email</th>
                 <th className="px-4 py-3">Password</th>
                 <th className="px-4 py-3">Role</th>
                 <th className="px-4 py-3">Access</th>
@@ -269,7 +255,40 @@ function UsersPage() {
                   </td>
                   <td className="px-4 py-3 text-muted-foreground">{user.username}</td>
                   <td className="px-4 py-3 whitespace-nowrap">
-                    {user.password ? (
+                    {user.uses_microsoft ? (
+                      <span className="text-foreground">{user.email}</span>
+                    ) : (
+                      <div className="flex items-center gap-2">
+                        <TwInput
+                          type="email"
+                          className="h-8 w-52"
+                          placeholder="name@ortizandco.com"
+                          autoCapitalize="none"
+                          aria-label={`Work email for ${user.username}`}
+                          value={emailDraft[user.id] ?? user.email ?? ""}
+                          onChange={(event) =>
+                            setEmailDraft((prev) => ({ ...prev, [user.id]: event.target.value }))
+                          }
+                        />
+                        {(emailDraft[user.id] ?? "").trim() &&
+                        emailDraft[user.id] !== user.email ? (
+                          <TwButton
+                            variant="secondary"
+                            disabled={emailMutation.isPending}
+                            onClick={() =>
+                              emailMutation.mutate({ id: user.id, email: emailDraft[user.id] ?? "" })
+                            }
+                          >
+                            Save
+                          </TwButton>
+                        ) : null}
+                      </div>
+                    )}
+                  </td>
+                  <td className="px-4 py-3 whitespace-nowrap">
+                    {user.uses_microsoft ? (
+                      <span className="text-muted-foreground">Uses Microsoft</span>
+                    ) : user.password ? (
                       <div className="flex items-center gap-2">
                         <span className="num text-foreground">
                           {shown[user.id] ? user.password : "••••••••"}
@@ -370,7 +389,7 @@ function UsersPage() {
               ))}
               {(users ?? []).length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">
+                  <td colSpan={7} className="px-4 py-8 text-center text-muted-foreground">
                     No users yet.
                   </td>
                 </tr>
@@ -378,6 +397,34 @@ function UsersPage() {
             </tbody>
           </table>
         </div>
+
+        {pending?.length ? (
+          <section className="mt-6 rounded-2xl bg-card p-6 shadow-sm ring-1 ring-border">
+            <h2 className="text-base font-semibold text-foreground">Waiting for first sign-in</h2>
+            <ul className="mt-3 divide-y divide-border text-sm">
+              {pending.map((person) => (
+                <li key={person.email} className="flex items-center justify-between gap-4 py-3">
+                  <div className="min-w-0">
+                    <p className="text-foreground">
+                      {person.first_name} {person.last_name}
+                    </p>
+                    <p className="truncate text-muted-foreground">
+                      {person.email} · <span className="capitalize">{person.role}</span>
+                    </p>
+                  </div>
+                  <TwButton
+                    variant="secondary"
+                    disabled={removeMutation.isPending}
+                    aria-label={`Remove ${person.email}`}
+                    onClick={() => removeMutation.mutate(person.email)}
+                  >
+                    Remove
+                  </TwButton>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
         </div>
       </div>
     </main>
