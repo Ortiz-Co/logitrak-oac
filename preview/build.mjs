@@ -59,8 +59,11 @@ const html = `<!DOCTYPE html>
 :root{color-scheme:light}
 body{padding-bottom:44px}
 .design-bar{position:fixed;inset:auto 0 0;z-index:40;display:flex;align-items:center;justify-content:space-between;gap:12px;height:44px;padding:0 16px;background:#1c1c1a;color:#fff;font:500 13px/1 Inter,system-ui,sans-serif}
+.design-bar label{white-space:nowrap}
 .design-bar select{height:30px;margin-left:6px;padding:0 8px;border:1px solid #6b6b66;border-radius:8px;background:#2b2b28;color:#fff;font:inherit}
 .design-bar select:focus-visible{outline:2px solid #fddd62;outline-offset:2px}
+/* Leave room for the bar under the full-height sign-in screen. */
+[class*='h-[100dvh]']{height:calc(100dvh - 44px)!important}
 @media print{.design-bar{display:none}}
 </style>
 </head>

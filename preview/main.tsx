@@ -73,7 +73,7 @@ function start(saved: unknown) {
       <>
         <RouterProvider key={as ?? "out"} router={router} />
         <div className="design-bar">
-          <span>Design copy with sample data</span>
+          <span>Design copy, sample data</span>
           <label>
             View as{" "}
             <select id="view-as" value={as ?? ""} onChange={(e) => become(e.target.value || null)}>

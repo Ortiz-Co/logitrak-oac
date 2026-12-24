@@ -2,8 +2,9 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
 import oacMark from "@/assets/oac-mark.svg";
-import freightLogo from "@/assets/freighttrak-logo.svg";
-import { twButtonClass } from "@/components/ui/tw";
+import logo from "@/assets/freighttrak-logo.svg";
+import logoLight from "@/assets/freighttrak-logo-light.svg";
+import { HallFloor } from "@/components/HallFloor";
 import { getMe } from "@/lib/users.functions";
 
 const PROBLEMS: Record<string, string> = {
@@ -25,15 +26,15 @@ export const Route = createFileRoute("/auth")({
   ssr: false,
   head: () => ({
     meta: [
-      { title: "Sign in | FreightTRAK Admin" },
+      { title: "Sign in | LogiTrak" },
       {
         name: "description",
-        content: "Sign in to the FreightTRAK exhibitor shipping tracker admin console.",
+        content: "Sign in to LogiTrak, the Ortiz&Co. exhibitor freight tracker.",
       },
-      { property: "og:title", content: "Sign in | FreightTRAK Admin" },
+      { property: "og:title", content: "Sign in | LogiTrak" },
       {
         property: "og:description",
-        content: "Sign in to the FreightTRAK exhibitor shipping tracker admin console.",
+        content: "Sign in to LogiTrak, the Ortiz&Co. exhibitor freight tracker.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -75,35 +76,45 @@ function AuthPage() {
   }, []);
 
   return (
-    <div className="flex h-[100dvh] max-h-[100dvh] flex-col overflow-hidden bg-background">
-      <header className="flex shrink-0 items-center gap-3 border-b border-border px-6 py-5 sm:px-10">
-        <img src={oacMark} alt="Ortiz&Co" className="size-9" />
-        <span aria-hidden className="h-7 w-px bg-border" />
-        <img src={freightLogo} alt="LOGITRAK" className="h-5 w-auto" />
-      </header>
+    <div className="grid h-[100dvh] grid-rows-[minmax(150px,30%)_1fr] bg-background lg:grid-cols-[minmax(440px,5fr)_7fr] lg:grid-rows-1">
+      <div className="relative overflow-hidden bg-[#0a1b2d] lg:order-2">
+        <HallFloor className="absolute inset-0 size-full" />
+        <div className="absolute inset-0 flex items-center justify-center">
+          <img
+            src={logoLight}
+            alt="LogiTrak"
+            className="h-auto w-[min(44%,340px)]"
+          />
+        </div>
+      </div>
 
-      <main className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto px-4 py-10 sm:px-10">
-        <div className="w-full max-w-md rounded-2xl border border-border bg-card p-8 shadow-sm sm:p-10">
-          <h1 className="sr-only">Log in</h1>
+      <main className="flex flex-col overflow-y-auto px-6 py-8 sm:px-12 lg:px-16 lg:py-10">
+        <div className="mx-auto my-auto w-full max-w-sm">
+          <div className="flex items-center gap-3">
+            <img src={oacMark} alt="Ortiz&Co." className="size-9" />
+            <span aria-hidden className="hidden h-7 w-px bg-border lg:block" />
+            <img src={logo} alt="LogiTrak" className="hidden h-5 w-auto lg:block" />
+          </div>
+
+          <h1 className="mt-6 text-3xl font-semibold tracking-tight text-foreground lg:mt-10">
+            {signedout ? "You're signed out" : "Welcome back"}
+          </h1>
+          <p className="mt-2 text-base text-muted-foreground">
+            Sign in to track the freight for your shows.
+          </p>
 
           {message ? (
-            <div className="mb-6 text-sm" role="alert">
-              <p className="text-destructive">{message}</p>
-              {names ? <p className="mt-1 text-muted-foreground">Missing: {names}</p> : null}
-              {account ? (
-                <p className="mt-1 text-muted-foreground">You signed in as {account}.</p>
-              ) : null}
+            <div className="mt-6 rounded-xl bg-destructive/8 px-4 py-3 text-sm" role="alert">
+              <p className="font-medium text-destructive">{message}</p>
+              {names ? <p className="mt-1 text-foreground">Missing: {names}</p> : null}
+              {account ? <p className="mt-1 text-foreground">You signed in as {account}.</p> : null}
             </div>
-          ) : signedout ? (
-            <p className="mb-6 text-center text-sm text-muted-foreground" role="status">
-              You're signed out.
-            </p>
           ) : null}
 
           <a
             href={signIn}
             onClick={() => setOpening(true)}
-            className={`${twButtonClass("secondary")} w-full gap-x-3 py-3 text-base`}
+            className="mt-8 flex h-13 w-full items-center justify-center gap-3 rounded-xl bg-[#0a1b2d] text-base font-semibold text-white transition-colors hover:bg-[#183552] focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-primary"
           >
             <svg viewBox="0 0 21 21" className="size-5" aria-hidden="true">
               <path fill="#f25022" d="M1 1h9v9H1z" />
@@ -113,13 +124,15 @@ function AuthPage() {
             </svg>
             {opening ? "Opening Microsoft..." : "Sign in with Microsoft"}
           </a>
-
-          <p className="mt-6 text-center text-sm text-muted-foreground">
-            Use your Ortiz&Co. work account.
+          <p className="mt-4 text-sm text-muted-foreground">
+            Use your Ortiz&Co. work account. If you can't get in, ask a LogiTrak admin to add you.
           </p>
         </div>
+
+        <p className="mx-auto mt-8 w-full max-w-sm text-sm text-muted-foreground">
+          © {new Date().getFullYear()} Ortiz&Co.
+        </p>
       </main>
     </div>
   );
 }
-
