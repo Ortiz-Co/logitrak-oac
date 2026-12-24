@@ -1,8 +1,7 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
-import oacMark from "@/assets/oac-mark.svg";
-import logo from "@/assets/freighttrak-logo.svg";
+import companyLogo from "@/assets/ortiz-and-co-logo.svg";
 import logoLight from "@/assets/freighttrak-logo-light.svg";
 import { HallFloor } from "@/components/HallFloor";
 import { getMe } from "@/lib/users.functions";
@@ -90,11 +89,7 @@ function AuthPage() {
 
       <main className="flex flex-col overflow-y-auto px-6 py-8 sm:px-12 lg:px-16 lg:py-10">
         <div className="mx-auto my-auto w-full max-w-sm">
-          <div className="flex items-center gap-3">
-            <img src={oacMark} alt="Ortiz&Co." className="size-9" />
-            <span aria-hidden className="hidden h-7 w-px bg-border lg:block" />
-            <img src={logo} alt="LogiTrak" className="hidden h-5 w-auto lg:block" />
-          </div>
+          <img src={companyLogo} alt="Ortiz&Co." className="h-[30px] w-auto" />
 
           <h1 className="mt-6 text-3xl font-semibold tracking-tight text-foreground lg:mt-10">
             {signedout ? "You're signed out" : "Welcome back"}
