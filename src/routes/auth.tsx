@@ -5,6 +5,7 @@ import { Eye, EyeOff } from "lucide-react";
 import oacMark from "@/assets/oac-mark.svg";
 import freightLogo from "@/assets/freighttrak-logo.svg";
 import { supabase } from "@/integrations/supabase/client";
+import { lovable } from "@/integrations/lovable";
 import { TwButton, TwInput, TwLabel } from "@/components/ui/tw";
 import { usernameToEmail } from "@/lib/username";
 
@@ -29,14 +30,16 @@ export const Route = createFileRoute("/auth")({
     ],
   }),
   beforeLoad: async () => {
+    let signedIn = false;
     try {
       const { data } = await supabase.auth.getUser();
-      if (data.user) throw redirect({ to: "/shows" });
+      signedIn = Boolean(data.user);
     } catch (error) {
       if (error instanceof Error && error.message.toLowerCase().includes("jwt issued at future")) {
         await supabase.auth.signOut({ scope: "local" });
       }
     }
+    if (signedIn) throw redirect({ to: "/shows" });
   },
   component: AuthPage,
 });
@@ -47,6 +50,7 @@ function AuthPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [microsoftPending, setMicrosoftPending] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [keepSignedIn, setKeepSignedIn] = useState(true);
 
@@ -78,6 +82,31 @@ function AuthPage() {
       return;
     }
     await navigate({ to: "/shows", replace: true });
+  }
+
+  async function signInWithMicrosoft() {
+    setError(null);
+    setMicrosoftPending(true);
+    try {
+      const result = await lovable.auth.signInWithOAuth("microsoft", {
+        redirect_uri: `${window.location.origin}/auth`,
+      });
+      if (result.error) {
+        setError("Microsoft sign-in couldn't finish. Please try again.");
+        return;
+      }
+      if (result.redirected) return;
+      const { data, error: sessionError } = await supabase.auth.getUser();
+      if (sessionError || !data.user) {
+        setError("Microsoft sign-in couldn't finish. Please try again.");
+        return;
+      }
+      await navigate({ to: "/shows", replace: true });
+    } catch {
+      setError("Microsoft sign-in couldn't finish. Please try again.");
+    } finally {
+      setMicrosoftPending(false);
+    }
   }
 
   return (
@@ -153,10 +182,30 @@ function AuthPage() {
               </p>
             ) : null}
 
-            <TwButton type="submit" className="w-full py-3 text-base font-semibold" disabled={pending}>
+            <TwButton type="submit" className="w-full py-3 text-base font-semibold" disabled={pending || microsoftPending}>
               {pending ? "Signing in..." : "Continue"}
             </TwButton>
           </form>
+
+          <div className="my-5 flex items-center gap-3 text-xs text-muted-foreground">
+            <span className="h-px flex-1 bg-border" />
+            <span>or</span>
+            <span className="h-px flex-1 bg-border" />
+          </div>
+          <button
+            type="button"
+            onClick={() => void signInWithMicrosoft()}
+            disabled={pending || microsoftPending}
+            className="flex w-full cursor-pointer items-center justify-center gap-3 rounded-full border border-border bg-card px-4 py-3 text-base font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <svg width="21" height="21" viewBox="0 0 21 21" aria-hidden="true">
+              <path fill="#f25022" d="M0 0h10v10H0z" />
+              <path fill="#7fba00" d="M11 0h10v10H11z" />
+              <path fill="#00a4ef" d="M0 11h10v10H0z" />
+              <path fill="#ffb900" d="M11 11h10v10H11z" />
+            </svg>
+            {microsoftPending ? "Connecting to Microsoft..." : "Sign in with Microsoft"}
+          </button>
 
           <p className="mt-6 text-center text-sm text-muted-foreground">
             Accounts are created by your admin.
