@@ -7,13 +7,13 @@ import { cn } from "@/lib/utils";
  */
 
 const base =
-  "inline-flex cursor-pointer items-center justify-center gap-x-1.5 rounded-full px-4 py-2 text-sm font-semibold shadow-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none";
+  "inline-flex cursor-pointer items-center justify-center gap-x-1.5 rounded-md px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none";
 
 
 const variants = {
-  primary: "bg-primary text-primary-foreground hover:bg-primary/90",
+  primary: "bg-primary text-primary-foreground hover:bg-[#3a3a37]",
   secondary:
-    "bg-card text-foreground ring-1 ring-inset ring-border hover:bg-muted",
+    "bg-card text-foreground ring-1 ring-inset ring-border hover:ring-muted-foreground",
   danger: "bg-destructive text-destructive-foreground hover:bg-destructive/90",
   ghost: "text-muted-foreground hover:text-foreground shadow-none",
 } as const;

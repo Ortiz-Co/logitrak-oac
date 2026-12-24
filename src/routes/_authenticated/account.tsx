@@ -5,15 +5,15 @@ import { getMe } from "@/lib/users.functions";
 export const Route = createFileRoute("/_authenticated/account")({
   head: () => ({
     meta: [
-      { title: "My account | FreightTRAK" },
+      { title: "My account | LogiTrak" },
       {
         name: "description",
-        content: "View your FreightTRAK profile details, work email, initials and account role.",
+        content: "View your LogiTrak profile details, work email, initials and account role.",
       },
-      { property: "og:title", content: "My account | FreightTRAK" },
+      { property: "og:title", content: "My account | LogiTrak" },
       {
         property: "og:description",
-        content: "View your FreightTRAK profile details, work email, initials and account role.",
+        content: "View your LogiTrak profile details, work email, initials and account role.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -37,8 +37,8 @@ function AccountPage() {
   const { data: me, isLoading } = useQuery(meQuery);
 
   return (
-    <main className="mx-auto w-full max-w-2xl px-4 py-10 sm:px-6 lg:px-8">
-      <h1 className="text-2xl font-bold tracking-tight text-foreground">My account</h1>
+    <main className="w-full max-w-2xl px-4 pt-7 pb-16 sm:px-5">
+      <h1 className="page-title">My account</h1>
       <p className="mt-1 text-sm text-muted-foreground">
         Your profile details and access level.
       </p>
@@ -48,7 +48,7 @@ function AccountPage() {
       ) : !me?.profile ? (
         <p className="mt-8 text-sm text-muted-foreground">No profile found for this account.</p>
       ) : (
-        <section className="mt-6 rounded-2xl border border-border bg-card p-6">
+        <section className="mt-6 rounded-lg border border-border bg-card p-6">
           <div className="flex items-center gap-4">
             <span className="inline-flex h-14 w-14 items-center justify-center rounded-full bg-muted text-lg font-semibold text-foreground ring-1 ring-border">
               {me.profile.initials}

@@ -2,6 +2,14 @@
 @source "../src";
 @import "tw-animate-css";
 
+/* Ortiz&Co. heading typeface, the same file Contract Builder uses. */
+@font-face {
+  font-family: "Crimson Pro";
+  src: url("./assets/fonts/CrimsonPro-Variable.woff2") format("woff2");
+  font-weight: 200 900;
+  font-display: swap;
+}
+
 @custom-variant dark (&:is(.dark *));
 
 /*
@@ -19,6 +27,14 @@
  */
 
 @theme inline {
+  --font-head: "Minion Pro", minion-pro, "Crimson Pro", Georgia, serif;
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-soft: var(--brand-soft);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
   --font-sans: "Inter", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --radius-sm: calc(var(--radius) - 4px);
@@ -92,25 +108,25 @@
 
 :root {
   --radius: 0.5rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.207 0.038 265.1);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.207 0.038 265.1);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.207 0.038 265.1);
-  --primary: oklch(0.908 0.139 94);
-  --primary-foreground: oklch(0.207 0.038 265.1);
-  --secondary: oklch(0.968 0.007 247.896);
-  --secondary-foreground: oklch(0.208 0.042 265.755);
-  --muted: oklch(0.968 0.007 247.896);
-  --muted-foreground: oklch(0.554 0.046 257.417);
-  --accent: oklch(0.908 0.139 94);
-  --accent-foreground: oklch(0.207 0.038 265.1);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.984 0.003 247.858);
-  --border: oklch(0.929 0.013 255.508);
-  --input: oklch(0.929 0.013 255.508);
-  --ring: oklch(0.908 0.139 94);
+  --background: #ffffff;
+  --foreground: #111110;
+  --card: #ffffff;
+  --card-foreground: #111110;
+  --popover: #ffffff;
+  --popover-foreground: #111110;
+  --primary: #000000;
+  --primary-foreground: #ffffff;
+  --secondary: #f5f5f2;
+  --secondary-foreground: #111110;
+  --muted: #f5f5f2;
+  --muted-foreground: #5a5a55;
+  --accent: #f5f5f2;
+  --accent-foreground: #111110;
+  --destructive: #b3261e;
+  --destructive-foreground: #ffffff;
+  --border: #e8e8e4;
+  --input: #e8e8e4;
+  --ring: #000000;
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
@@ -149,6 +165,13 @@
   --avatar-5-foreground: oklch(0.25 0.04 265);
   --avatar-6: oklch(0.85 0.1 250);
   --avatar-6-foreground: oklch(0.25 0.04 265);
+  --brand: #ffdf6c;
+  --brand-hover: #ffeba6;
+  --brand-soft: #fff4cc;
+  --ok: #0a6146;
+  --ok-soft: #d9f1e4;
+  --warn: #8a3b00;
+  --warn-soft: #ffe6d3;
 }
 
 
@@ -228,11 +251,17 @@
   }
 }
 
+@utility page-title {
+  font-family: var(--font-head);
+  font-size: 30px;
+  line-height: 36px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--foreground);
+}
+
 @utility num {
-  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   font-variant-numeric: tabular-nums;
-  font-feature-settings: "zero" 1;
-  letter-spacing: -0.01em;
 }
 
 @media print {
@@ -251,35 +280,3 @@
     background: #fff;
   }
 }
-
-/* Tracker table: scale down to always fit the viewport, never scroll sideways */
-.fluid-table {
-  font-size: clamp(8px, 0.78vw, 13px);
-  table-layout: auto;
-  width: 100%;
-}
-
-.fluid-table th,
-.fluid-table td {
-  padding-left: 0.5em !important;
-  padding-right: 0.5em !important;
-  font-size: inherit !important;
-  overflow-wrap: anywhere;
-}
-
-.fluid-table :where(span, button, div, input, select, a) {
-  font-size: inherit !important;
-}
-
-@media (max-width: 640px) {
-  .fluid-table {
-    font-size: 12px;
-  }
-  .fluid-table th,
-  .fluid-table td {
-    padding-left: 0.5em !important;
-    padding-right: 0.5em !important;
-    white-space: nowrap;
-  }
-}
-

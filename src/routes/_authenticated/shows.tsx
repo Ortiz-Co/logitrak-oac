@@ -27,13 +27,13 @@ import { listExhibitors } from "@/lib/exhibitors.functions";
 export const Route = createFileRoute("/_authenticated/shows")({
   head: () => ({
     meta: [
-      { title: "Show List | FreightTRAK" },
+      { title: "Show List | LogiTrak" },
       {
         name: "description",
         content:
           "Maintain the master list of shows available when creating a new shipment record.",
       },
-      { property: "og:title", content: "Show List | FreightTRAK" },
+      { property: "og:title", content: "Show List | LogiTrak" },
       {
         property: "og:description",
         content:
@@ -122,9 +122,9 @@ function ExhibitorsPage() {
   });
 
   return (
-    <main className="px-4 pt-8 pb-20 sm:px-6 sm:pb-28 lg:px-8">
-      <div className="mx-auto w-full max-w-3xl">
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">Shows</h1>
+    <main className="px-4 pt-7 pb-20 sm:px-5">
+      <div className="w-full max-w-4xl">
+        <h1 className="page-title">Shows</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Add shows here first. They then show up in the dropdown when you create a new
           shipment record. Click a show to see its shipment records.
@@ -195,7 +195,7 @@ function ExhibitorsPage() {
               {visibleEntries.map((entry, index) => (
                 <li
                   key={entry.id}
-                  className={`flex items-center gap-3 px-4 py-3 ${index % 2 === 1 ? "bg-muted/40" : ""}`}
+                  className={`flex items-center gap-3 px-4 py-3 hover:bg-muted`}
                 >
                   {editing?.id === entry.id ? (
                     <form
@@ -226,7 +226,7 @@ function ExhibitorsPage() {
                         type="submit"
                         aria-label="Save name"
                         disabled={renameMutation.isPending}
-                        className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50 focus:outline-2 focus:-outline-offset-2 focus:outline-primary"
+                        className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50 focus:outline-2 focus:-outline-offset-2 focus:outline-primary"
                       >
                         <Check className="h-4 w-4" />
                       </button>
@@ -234,7 +234,7 @@ function ExhibitorsPage() {
                         type="button"
                         aria-label="Cancel rename"
                         onClick={() => setEditing(null)}
-                        className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-foreground transition-colors hover:bg-muted focus:outline-2 focus:-outline-offset-2 focus:outline-primary"
+                        className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border bg-card text-foreground transition-colors hover:bg-muted focus:outline-2 focus:-outline-offset-2 focus:outline-primary"
                       >
                         <X className="h-4 w-4" />
                       </button>
@@ -253,7 +253,7 @@ function ExhibitorsPage() {
                       <button
                         type="button"
                         aria-label={`Rename ${entry.name}`}
-                        className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                        className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                         onClick={() => setEditing({ id: entry.id, name: entry.name })}
                       >
                         <Pencil className="h-4 w-4" />
@@ -261,7 +261,7 @@ function ExhibitorsPage() {
                       <button
                         type="button"
                         aria-label={`Remove ${entry.name}`}
-                        className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-destructive"
+                        className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-destructive"
                         disabled={removeMutation.isPending}
                         onClick={() => setPendingDelete({ id: entry.id, name: entry.name })}
                       >

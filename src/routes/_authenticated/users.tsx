@@ -18,15 +18,15 @@ import {
 export const Route = createFileRoute("/_authenticated/users")({
   head: () => ({
     meta: [
-      { title: "Users | FreightTRAK Admin" },
+      { title: "Users | LogiTrak" },
       {
         name: "description",
-        content: "Add people to FreightTRAK by work email and manage their access.",
+        content: "Add people to LogiTrak by work email and manage their access.",
       },
-      { property: "og:title", content: "Users | FreightTRAK Admin" },
+      { property: "og:title", content: "Users | LogiTrak" },
       {
         property: "og:description",
-        content: "Add people to FreightTRAK by work email and manage their access.",
+        content: "Add people to LogiTrak by work email and manage their access.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -120,15 +120,15 @@ function UsersPage() {
   }
 
   return (
-    <main className="px-4 py-8 sm:px-6 lg:px-8">
-      <h1 className="text-xl font-bold tracking-tight text-foreground">Users</h1>
+    <main className="px-4 pt-7 pb-16 sm:px-5">
+      <h1 className="page-title">Users</h1>
       <p className="mt-1 text-sm text-muted-foreground">
         Add people by work email. They sign in with their Ortiz&amp;Co. Microsoft account.
       </p>
 
-      <div className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)]">
+      <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)]">
         <form
-          className="rounded-2xl bg-card p-6 shadow-sm ring-1 ring-border"
+          className="rounded-lg bg-card p-6 ring-1 ring-border"
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
@@ -211,10 +211,10 @@ function UsersPage() {
         </form>
 
         <div>
-        <div className="overflow-x-auto rounded-2xl bg-card shadow-sm ring-1 ring-border">
+        <div className="relative overflow-x-auto rounded-lg bg-card ring-1 ring-border">
           <table className="w-full divide-y divide-border text-sm">
             <thead>
-              <tr className="text-left text-xs font-semibold text-muted-foreground uppercase">
+              <tr className="text-left text-xs font-medium text-muted-foreground">
                 <th className="px-4 py-3">Name</th>
                 <th className="px-4 py-3">Work email</th>
                 <th className="px-4 py-3">Role</th>
@@ -280,10 +280,12 @@ function UsersPage() {
                   </td>
                   <td className="px-4 py-3">
                     <span
-                      className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
-                        user.is_active
-                          ? "bg-muted text-foreground"
-                          : "bg-destructive/10 text-destructive"
+                      className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ${
+                        !user.is_active
+                          ? "bg-destructive/10 text-destructive"
+                          : user.has_signed_in
+                            ? "bg-ok-soft text-ok"
+                            : "bg-muted text-muted-foreground ring-1 ring-border ring-inset"
                       }`}
                     >
                       {!user.is_active ? "No access" : user.has_signed_in ? "Active" : "Not signed in yet"}

@@ -80,12 +80,12 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
       { name: "robots", content: "noindex, nofollow, noarchive, nosnippet" },
       { name: "googlebot", content: "noindex, nofollow" },
-      { title: "FreightTRAK | Exhibitor Shipping Tracker" },
+      { title: "LogiTrak | Exhibitor Shipping Tracker" },
       {
         name: "description",
         content: "Track exhibitor booth shipping paperwork, quotes and receiver numbers.",
       },
-      { property: "og:title", content: "FreightTRAK | Exhibitor Shipping Tracker" },
+      { property: "og:title", content: "LogiTrak | Exhibitor Shipping Tracker" },
       {
         property: "og:description",
         content: "Track exhibitor booth shipping paperwork, quotes and receiver numbers.",
@@ -135,7 +135,7 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <ExhibitorCreateContext.Provider value={openCreate}>
-        <SiteHeader createOpen={createOpen} onCreateNew={openCreate} />
+        <SiteHeader />
         {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
         <Outlet />
         <ExhibitorCreateSheet open={createOpen} onOpenChange={setCreateOpen} />

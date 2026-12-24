@@ -64,6 +64,7 @@ body{padding-bottom:44px}
 .design-bar select:focus-visible{outline:2px solid #fddd62;outline-offset:2px}
 /* Leave room for the bar under the full-height sign-in screen. */
 [class*='h-[100dvh]']{height:calc(100dvh - 44px)!important}
+[data-bottom-bar]{bottom:44px!important}
 @media print{.design-bar{display:none}}
 </style>
 </head>
