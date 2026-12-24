@@ -11,20 +11,29 @@ import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
+  ArrowUpDown,
+  Check,
   ChevronDown,
   ChevronUp,
   Download,
-  MapPin,
+
   MoreHorizontal,
   Paperclip,
   Pencil,
+  Plus,
+  Inbox,
   RefreshCw,
+  MapPin,
+  Search,
+  SlidersHorizontal,
+
+  SearchX,
   Store,
-  Trash2,
   Users,
+  Trash2,
   X,
 } from "lucide-react";
-import { TwButton, TwInput } from "@/components/ui/tw";
+import { TwButton, TwInput, twButtonClass } from "@/components/ui/tw";
 
 import {
   AlertDialog,
@@ -86,41 +95,21 @@ function formatMoney(value: number) {
   return value.toLocaleString("en-US", { style: "currency", currency: "USD" });
 }
 
-/** The labels of the fields still empty on a shipment. None means it is complete. */
-const missingFields = (row: Exhibitor) =>
-  EXHIBITOR_FIELDS.filter((f) => String(row[f.key] ?? "").trim() === "").map((f) => f.label);
-
-type Status = "all" | "open" | "complete";
-
-function StatusPill({ row }: { row: Exhibitor }) {
-  const missing = missingFields(row);
-  return missing.length ? (
-    <span
-      title={`Missing: ${missing.join(", ")}`}
-      className="inline-block rounded-full bg-warn-soft px-2.5 py-0.5 text-xs font-medium whitespace-nowrap text-warn"
-    >
-      {missing.length} missing
-    </span>
-  ) : (
-    <span className="inline-block rounded-full bg-ok-soft px-2.5 py-0.5 text-xs font-medium text-ok">
-      Complete
-    </span>
-  );
+/** Parse loose row dates like "5/19/26" or "2026-05-19" into a timestamp. */
+function parseRowDate(value: string | null | undefined) {
+  const raw = String(value ?? "").trim();
+  if (!raw) return null;
+  const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (iso) return Date.UTC(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
+  const us = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+  if (us) {
+    const year = Number(us[3]);
+    return Date.UTC(year < 100 ? 2000 + year : year, Number(us[1]) - 1, Number(us[2]));
+  }
+  const parsed = Date.parse(raw);
+  return Number.isNaN(parsed) ? null : parsed;
 }
 
-function Owner({ initials }: { initials: string }) {
-  return (
-    <span
-      className={cn(
-        "inline-flex size-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold",
-        avatarTone(initials || "?"),
-      )}
-      aria-label={`Created by ${initials || "unknown"}`}
-    >
-      {initials || "—"}
-    </span>
-  );
-}
 
 const exhibitorsQuery = queryOptions({
   queryKey: ["exhibitors"],
@@ -138,12 +127,39 @@ function csvCell(value: string) {
 
 type FieldKey = (typeof EXHIBITOR_FIELDS)[number]["key"];
 
+function SkeletonRows({ rows, columns }: { rows: number; columns: number }) {
+  return (
+    <>
+      {Array.from({ length: rows }).map((_, index) => (
+        <tr key={`skeleton-${index}`} className="divide-x divide-border">
+          {Array.from({ length: columns }).map((__, cell) => (
+            <td key={cell} className="px-3 py-3">
+              <Skeleton className="h-4 w-full min-w-12" />
+            </td>
+          ))}
+        </tr>
+      ))}
+    </>
+  );
+}
+
 function TrackerSkeleton() {
   return (
-    <main className="space-y-5 px-4 pt-7 sm:px-5" aria-label="Loading shipments">
-      <Skeleton className="h-9 w-48" />
-      <Skeleton className="h-9.5 w-full" />
-      <Skeleton className="h-96 w-full" />
+    <main className="min-h-screen bg-background">
+      <div className="w-full px-4 py-10 sm:px-6 lg:px-8">
+        <div className="flex flex-wrap items-center gap-3">
+          <Skeleton className="h-9 min-w-0 flex-1 rounded-full" />
+          <Skeleton className="h-9 w-28 rounded-full" />
+          <Skeleton className="h-9 w-32 rounded-full" />
+        </div>
+        <div className="mt-8 rounded-t-lg bg-card p-4 shadow-sm ring-1 ring-border">
+          <div className="space-y-3">
+            {Array.from({ length: 8 }).map((_, index) => (
+              <Skeleton key={index} className="h-8 w-full" />
+            ))}
+          </div>
+        </div>
+      </div>
     </main>
   );
 }
@@ -210,6 +226,7 @@ function TrackerPage() {
   const navigate = useNavigate();
   const { show: showParam } = Route.useSearch();
   const [search, setSearch] = useState("");
+  const [allFiltersOpen, setAllFiltersOpen] = useState(false);
   const [exhibitorFilter, setExhibitorFilter] = useState(showParam ?? "all");
 
   useEffect(() => {
@@ -217,8 +234,23 @@ function TrackerPage() {
   }, [showParam]);
   const [userFilter, setUserFilter] = useState("all");
   const [stateFilter, setStateFilter] = useState("all");
-  const [status, setStatus] = useState<Status>("all");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+
   const [sort, setSort] = useState<{ key: FieldKey; dir: "asc" | "desc" } | null>(null);
+  const [headerMode, setHeaderMode] = useState<"short" | "full">("short");
+  const [valueCase, setValueCase] = useState<ValueCase>("upper");
+
+  useEffect(() => {
+    const saved = localStorage.getItem("tracker:valueCase:v3");
+    if (saved === "upper" || saved === "sentence") setValueCase(saved);
+  }, []);
+
+  const changeValueCase = (mode: ValueCase) => {
+    setValueCase(mode);
+    localStorage.setItem("tracker:valueCase:v3", mode);
+  };
+
   const [refreshing, setRefreshing] = useState(false);
 
   async function hardRefresh() {
@@ -279,8 +311,11 @@ function TrackerPage() {
     return Array.from(codes).sort((a, b) => a.localeCompare(b));
   }, [exhibitors]);
 
-  const matching = useMemo(
-    () => exhibitors.filter((row) => {
+  const fromTime = dateFrom ? parseRowDate(dateFrom) : null;
+  const toTime = dateTo ? parseRowDate(dateTo) : null;
+
+  const rows = useMemo(() => {
+    const filtered = exhibitors.filter((row) => {
       if (
         term &&
         !EXHIBITOR_FIELDS.some((field) => (row[field.key] ?? "").toLowerCase().includes(term))
@@ -299,35 +334,36 @@ function TrackerPage() {
       ) {
         return false;
       }
+      if (fromTime !== null || toTime !== null) {
+        const shipped = parseRowDate(row.shipping_date);
+        if (shipped === null) return false;
+        if (fromTime !== null && shipped < fromTime) return false;
+        if (toTime !== null && shipped > toTime) return false;
+      }
       return activeUserFilter === "all" || row.created_by_initials === activeUserFilter;
-    }),
-    [exhibitors, term, exhibitorFilter, stateFilter, activeUserFilter],
-  );
-  const complete = matching.filter((row) => !missingFields(row).length);
-  const counts = {
-    all: matching.length,
-    open: matching.length - complete.length,
-    complete: complete.length,
-  };
-
-  const rows = useMemo(() => {
-    const list = matching.filter(
-      (row) => status === "all" || (status === "complete") === !missingFields(row).length,
-    );
-    if (!sort) return list;
-    const factor = sort.dir === "asc" ? 1 : -1;
-    // Dates sort by day, not as text.
-    const value = (row: Exhibitor) => {
-      const raw = (row[sort.key] ?? "").trim().toLowerCase();
-      const date = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
-      return date ? `${date[3]!.slice(-2)}${date[1]!.padStart(2, "0")}${date[2]!.padStart(2, "0")}` : raw;
-    };
-    return [...list].sort((a, b) => {
-      const [av, bv] = [value(a), value(b)];
-      if (!av || !bv) return av ? -1 : bv ? 1 : 0;
-      return av.replace(/[$,]/g, "").localeCompare(bv.replace(/[$,]/g, ""), undefined, { numeric: true }) * factor;
     });
-  }, [matching, status, sort]);
+
+    if (!sort) return filtered;
+    const factor = sort.dir === "asc" ? 1 : -1;
+    return [...filtered].sort((a, b) => {
+      const av = (a[sort.key] ?? "").trim().toLowerCase();
+      const bv = (b[sort.key] ?? "").trim().toLowerCase();
+      if (!av && !bv) return 0;
+      if (!av) return 1;
+      if (!bv) return -1;
+      return av.localeCompare(bv, undefined, { numeric: true, sensitivity: "base" }) * factor;
+    });
+  }, [
+    exhibitors,
+    term,
+    exhibitorFilter,
+    stateFilter,
+    fromTime,
+    toTime,
+    activeUserFilter,
+    sort,
+  ]);
+
 
   const totals = useMemo(() => {
     const acc: Record<string, number> = {};
@@ -367,7 +403,8 @@ function TrackerPage() {
     activeUserFilter !== "all" ||
     exhibitorFilter !== "all" ||
     stateFilter !== "all" ||
-    status !== "all" ||
+    dateFrom !== "" ||
+    dateTo !== "" ||
     term.length > 0;
 
   const clearFilters = () => {
@@ -375,20 +412,22 @@ function TrackerPage() {
     setUserFilter("all");
     setExhibitorFilter("all");
     setStateFilter("all");
-    setStatus("all");
+    setDateFrom("");
+    setDateTo("");
 
     if (showParam) {
       navigate({ to: "/", search: {}, replace: true });
     }
   };
 
+  const pageRows = rows;
 
 
   const saveMutation = useMutation({
     mutationFn: (values: ExhibitorInput & { id: string; attachments?: Attachment[] }) => update({ data: values }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["exhibitors"] });
-      toast.success("Shipment saved");
+      toast.success("Row updated");
       setEditingId(null);
       setDraft(null);
     },
@@ -399,7 +438,7 @@ function TrackerPage() {
     mutationFn: (id: string) => remove({ data: { id } }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["exhibitors"] });
-      toast.success("Shipment deleted");
+      toast.success("Row deleted");
       setPendingDelete(null);
     },
     onError: (error: Error) => toast.error(error.message),
@@ -421,402 +460,591 @@ function TrackerPage() {
       prev?.key !== key ? { key, dir: "asc" } : prev.dir === "asc" ? { key, dir: "desc" } : null,
     );
 
-  const sortable = (key: FieldKey, label: string) => {
-    const active = sort?.key === key;
-    return (
-      <button
-        type="button"
-        onClick={() => toggleSort(key)}
-        className={cn(
-          "inline-flex items-center gap-1 rounded hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2",
-          active && "font-semibold text-foreground",
-        )}
-      >
-        {label}
-        {active ? (
-          sort.dir === "asc" ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />
-        ) : null}
-      </button>
-    );
-  };
-  const ariaSort = (key: FieldKey) =>
-    sort?.key === key ? (sort.dir === "asc" ? "ascending" : "descending") : undefined;
-  const cell = (row: Exhibitor, key: FieldKey) =>
-    row[key] ? (
-      <Num caseMode="upper" highlight={search}>
-        {row[key]}
-      </Num>
-    ) : (
-      <span className="text-muted-foreground/60">—</span>
-    );
-  const place = (row: Exhibitor) => [row.city, row.state].filter(Boolean).join(", ");
-
-  const COLUMNS: { key: FieldKey; label: string; money?: boolean }[] = [
-    { key: "booth_number", label: "Booth" },
-    { key: "city", label: "City" },
-    { key: "pro_number", label: "PRO #" },
-    { key: "invoice_number", label: "Invoice #" },
-    { key: "estimated_weight", label: "Weight" },
-    { key: "shipping_date", label: "Ships" },
-    { key: "delivery_date", label: "Delivers" },
-    { key: "actual_costs", label: "Costs", money: true },
-    { key: "final_invoice", label: "Final invoice", money: true },
-    { key: "actual_revenue", label: "Revenue", money: true },
-  ];
-  const STATUSES: [Status, string][] = [
-    ["all", "All"],
-    ["open", "Needs info"],
-    ["complete", "Complete"],
-  ];
-
-  const empty = (
-    <div className="px-5 py-12 text-center text-sm text-muted-foreground">
-      <p>{exhibitors.length ? "No shipments match that search." : "No shipments yet. Add your first one."}</p>
-      {exhibitors.length ? (
-        <TwButton variant="secondary" className="mt-4" onClick={clearFilters}>
-          Clear search and filters
-        </TwButton>
-      ) : null}
-    </div>
-  );
-
   return (
-    <main>
-      <div className="flex flex-col gap-5 px-4 pt-7 pb-28 sm:px-5 xl:pb-16">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h1 className="page-title">Shipments</h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Every exhibitor's freight, with what's still missing.
-            </p>
-          </div>
-          <TwButton onClick={openCreate} className="min-h-10.5 w-full sm:min-h-9 sm:w-auto">
-            New shipment
-          </TwButton>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <TwInput
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search by exhibitor, show, booth or number"
-            aria-label="Search shipments"
-            className="h-11 min-w-0 flex-[1_1_100%] sm:h-9.5 sm:flex-[1_1_320px]"
-          />
-          <div
-            role="group"
-            aria-label="Filter by status"
-            className="flex w-full divide-x divide-border overflow-hidden rounded-md border border-border bg-card sm:w-auto"
-          >
-            {STATUSES.map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={status === value}
-                onClick={() => setStatus(value)}
-                className={cn(
-                  "h-10.5 flex-1 px-3 text-sm font-medium whitespace-nowrap tabular-nums transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 sm:h-9",
-                  status === value
-                    ? "bg-brand-soft text-foreground"
-                    : "text-muted-foreground hover:bg-muted",
-                )}
+    <main className="min-h-screen bg-background">
+      <div className="w-full px-4 py-6 sm:px-6 sm:py-10 lg:px-8">
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <div className="relative order-2 min-w-0 flex-1 sm:order-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <TwInput
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Search exhibitors, shows, booths…"
+                className="w-full rounded-full pl-9"
+                aria-label="Search exhibitors"
+              />
+            </div>
+            <div className="order-1 hidden items-center gap-2 sm:order-2 sm:ml-auto sm:flex">
+              <TwButton
+                variant="secondary"
+                onClick={hardRefresh}
+                disabled={refreshing}
+                aria-label="Refresh data"
+                className="h-9 w-9 shrink-0 justify-center rounded-full p-0"
               >
-                {label} {counts[value]}
-              </button>
-            ))}
+                <RefreshCw className={cn("h-4 w-4", refreshing && "animate-spin")} />
+              </TwButton>
+              <TwButton
+                variant="secondary"
+                onClick={exportCsv}
+                aria-label="Export CSV"
+                className="h-9 w-9 shrink-0 justify-center rounded-full p-0"
+              >
+                <Download className="h-4 w-4" />
+              </TwButton>
+            </div>
           </div>
-          <FilterDropdown
-            icon={Store}
-            ariaLabel="Filter by show"
-            value={exhibitorFilter}
-            onChange={setExhibitorFilter}
-            className="flex-1 sm:flex-none"
-            options={[
-              { value: "all", label: "All shows" },
-              ...exhibitorOptions.map((name) => ({ value: name, label: name })),
-            ]}
-          />
-          <FilterDropdown
-            icon={MapPin}
-            ariaLabel="Filter by state"
-            value={stateFilter}
-            onChange={setStateFilter}
-            className="flex-1 sm:flex-none"
-            options={[
-              { value: "all", label: "All states" },
-              ...stateOptions.map((code) => ({ value: code, label: code })),
-            ]}
-          />
-          {isAdmin ? (
-            <FilterDropdown
-              icon={Users}
-              ariaLabel="Filter by user"
-              value={userFilter}
-              onChange={setUserFilter}
-              className="flex-1 sm:flex-none"
-              options={[{ value: "all", label: "All users" }, ...userOptions]}
-            />
-          ) : null}
-          {hasFilters ? (
-            <TwButton variant="ghost" className="h-9.5 px-2" onClick={clearFilters}>
-              <X className="size-4" /> Clear
-            </TwButton>
-          ) : null}
-          <div className="ml-auto hidden gap-2 sm:flex">
+
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <TwButton
               variant="secondary"
-              onClick={hardRefresh}
-              disabled={refreshing}
-              aria-label="Refresh"
-              title="Refresh"
-              className="size-9.5 p-0"
+              onClick={() => setAllFiltersOpen(true)}
+              className="order-1 w-[calc(75%-0.125rem)] shrink-0 whitespace-nowrap sm:order-none sm:w-auto"
             >
-              <RefreshCw className={cn("size-4", refreshing && "animate-spin")} />
+              <SlidersHorizontal className="h-4 w-4" />
+              All filters
             </TwButton>
-            <TwButton variant="secondary" onClick={exportCsv} className="h-9.5">
-              <Download className="size-4" /> Export
+            <Sheet open={allFiltersOpen} onOpenChange={setAllFiltersOpen}>
+              <SheetContent side="bottom" className="max-h-[85vh] overflow-y-auto rounded-t-2xl">
+                <SheetHeader>
+                  <SheetTitle>All filters</SheetTitle>
+                  <SheetDescription>Narrow the list by show, state, user or shipping date.</SheetDescription>
+                </SheetHeader>
+                <div className="mt-4 flex flex-col gap-3 px-4 pb-4">
+            <FilterDropdown
+              icon={Store}
+              ariaLabel="Filter by show"
+              value={exhibitorFilter}
+              onChange={setExhibitorFilter}
+              className="w-full justify-start [&>span]:flex-1 [&>span]:text-left"
+              options={[
+                { value: "all", label: "All shows" },
+                ...exhibitorOptions.map((name) => ({ value: name, label: name })),
+              ]}
+            />
+            <FilterDropdown
+              icon={MapPin}
+              ariaLabel="Filter by state"
+              value={stateFilter}
+              onChange={setStateFilter}
+              className="w-full justify-start [&>span]:flex-1 [&>span]:text-left"
+              options={[
+                { value: "all", label: "All states" },
+                ...stateOptions.map((code) => ({ value: code, label: code })),
+              ]}
+            />
+            {isAdmin ? (
+              <FilterDropdown
+                icon={Users}
+                ariaLabel="Filter by user"
+                value={userFilter}
+                onChange={setUserFilter}
+                className="w-full justify-start [&>span]:flex-1 [&>span]:text-left"
+                options={[{ value: "all", label: "All users" }, ...userOptions]}
+              />
+            ) : null}
+            <div className="mt-2 flex gap-2">
+                    <TwButton variant="secondary" onClick={clearFilters} disabled={!hasFilters} className="flex-1 justify-center">
+                      Clear all
+                    </TwButton>
+                    <TwButton onClick={() => setAllFiltersOpen(false)} className="flex-1 justify-center">
+                      Show results
+                    </TwButton>
+                  </div>
+                </div>
+              </SheetContent>
+            </Sheet>
+            <div className="hidden sm:contents">
+            <FilterDropdown
+              icon={Store}
+              ariaLabel="Filter by show"
+              value={exhibitorFilter}
+              onChange={setExhibitorFilter}
+              options={[
+                { value: "all", label: "All shows" },
+                ...exhibitorOptions.map((name) => ({ value: name, label: name })),
+              ]}
+            />
+            <FilterDropdown
+              icon={MapPin}
+              ariaLabel="Filter by state"
+              value={stateFilter}
+              onChange={setStateFilter}
+              options={[
+                { value: "all", label: "All states" },
+                ...stateOptions.map((code) => ({ value: code, label: code })),
+              ]}
+            />
+            {isAdmin ? (
+              <FilterDropdown
+                icon={Users}
+                ariaLabel="Filter by user"
+                value={userFilter}
+                onChange={setUserFilter}
+                options={[{ value: "all", label: "All users" }, ...userOptions]}
+              />
+            ) : null}
+            </div>
+            <div className="order-3 flex w-full flex-wrap gap-2 empty:hidden sm:hidden">
+            {[
+              exhibitorFilter !== "all" && { key: "show", label: exhibitorFilter, clear: () => setExhibitorFilter("all") },
+              stateFilter !== "all" && { key: "state", label: stateFilter, clear: () => setStateFilter("all") },
+              isAdmin && userFilter !== "all" && {
+                key: "user",
+                label: userOptions.find((o) => o.value === userFilter)?.label ?? userFilter,
+                clear: () => setUserFilter("all"),
+              },
+              dateFrom && { key: "from", label: `From ${dateFrom}`, clear: () => setDateFrom("") },
+              dateTo && { key: "to", label: `To ${dateTo}`, clear: () => setDateTo("") },
+            ]
+              .filter((b): b is { key: string; label: string; clear: () => void } => Boolean(b))
+              .map((b) => (
+                <span
+                  key={b.key}
+                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-primary/10 py-1 pl-3 pr-1 text-xs font-semibold text-foreground sm:hidden"
+                >
+                  {b.label}
+                  <button
+                    type="button"
+                    onClick={b.clear}
+                    aria-label={`Remove ${b.label} filter`}
+                    className="inline-flex h-5 w-5 items-center justify-center rounded-full hover:bg-primary/20"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </span>
+              ))}
+            </div>
+            <TwButton
+              variant="secondary"
+              onClick={clearFilters}
+              disabled={!hasFilters}
+              aria-label="Clear filters"
+              className={`order-2 w-[calc(25%-0.375rem)] shrink-0 whitespace-nowrap sm:order-none sm:w-auto ${hasFilters ? "" : "sm:hidden"}`}
+            >
+              <X className="h-4 w-4" />
+              <span className="hidden sm:inline">Clear</span>
             </TwButton>
           </div>
         </div>
 
-        {/* Phones and narrow windows: one card per shipment */}
-        <ul className="grid gap-2.5 md:grid-cols-2 lg:grid-cols-3 xl:hidden">
-          {rows.map((row) => (
-            <li key={row.id}>
-              <button
-                type="button"
-                onClick={() => setDetailRow(row)}
-                className="flex h-full w-full flex-col gap-2.5 rounded-lg border border-border bg-card p-3.5 text-left hover:bg-muted focus-visible:outline-2"
-              >
-                <span className="flex w-full items-start justify-between gap-3">
-                  <span className="min-w-0">
-                    <span className="block font-semibold [overflow-wrap:anywhere] uppercase">
-                      {row.exhibitor_name || row.show_name}
-                    </span>
-                    <span className="mt-0.5 block text-[13px] text-muted-foreground uppercase">
-                      {row.show_name}
-                    </span>
-                  </span>
-                  <StatusPill row={row} />
-                </span>
-                <span className="mt-auto flex w-full items-center gap-3 text-[13px] text-muted-foreground">
-                  <Owner initials={row.created_by_initials} />
-                  <span>Booth {row.booth_number || "—"}</span>
-                  {row.attachments?.length ? (
-                    <span className="inline-flex items-center gap-1">
-                      <Paperclip className="size-3.5" aria-label="Files" /> {row.attachments.length}
-                    </span>
-                  ) : null}
-                  <span className="ml-auto text-sm font-semibold text-foreground tabular-nums">
-                    {row.actual_revenue || "—"}
-                  </span>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-        {rows.length ? null : (
-          <div className="rounded-lg border border-border bg-card xl:hidden">{empty}</div>
-        )}
 
-        <div className="relative hidden overflow-x-auto rounded-lg border border-border bg-card xl:block">
-          {rows.length ? (
-            <table className={cn("w-full text-[13px]", refreshing && "opacity-50")}>
-              <thead>
-                <tr className="border-b border-border text-left text-xs whitespace-nowrap text-muted-foreground [&>th]:px-2.5 [&>th]:py-2.5 [&>th]:font-medium">
-                  <th scope="col" className="pl-3.5!" aria-sort={ariaSort("exhibitor_name")}>
-                    {sortable("exhibitor_name", "Exhibitor")} <span aria-hidden>/</span>{" "}
-                    {sortable("show_name", "Show")}
-                  </th>
-                  {COLUMNS.map((column) => (
-                    <th
-                      key={column.key}
-                      scope="col"
-                      aria-sort={ariaSort(column.key)}
-                      className={column.money ? "text-right" : undefined}
-                    >
-                      {sortable(column.key, column.label)}
-                    </th>
-                  ))}
-                  <th scope="col">Status</th>
-                  <th scope="col" className="pr-3.5!">
-                    <span className="sr-only">Files, owner and actions</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <tr
-                    key={row.id}
-                    onClick={() => startEdit(row)}
-                    className="cursor-pointer border-b border-border last:border-b-0 hover:bg-muted [&>td]:px-2.5 [&>td]:py-2.5"
-                  >
-                    <td className="min-w-44 pl-3.5!">
+        <div className="mt-4 pb-24 sm:hidden">
+          {refreshing ? (
+            <div className="space-y-2">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <div key={i} className="h-16 animate-pulse rounded-xl bg-muted" />
+              ))}
+            </div>
+          ) : rows.length === 0 ? (
+            <div className="rounded-xl border border-border bg-card px-6 py-12 text-center text-sm text-muted-foreground">
+              {exhibitors.length === 0 ? "No exhibitors yet." : "No records match your search or filters."}
+            </div>
+          ) : (
+            <>
+              <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+                {rows.map((row, i) => {
+                  const complete = EXHIBITOR_FIELDS.every((f) => String(row[f.key] ?? "").trim() !== "");
+                  return (
+                    <li key={row.id}>
                       <button
                         type="button"
-                        className="block rounded text-left text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
-                        aria-label={`Edit ${row.exhibitor_name || row.show_name}`}
-                      >
-                        {cell(row, row.exhibitor_name ? "exhibitor_name" : "show_name")}
-                      </button>
-                      <span className="block text-[12.5px] text-muted-foreground">
-                        {cell(row, "show_name")}
-                      </span>
-                    </td>
-                    {COLUMNS.map((column) => (
-                      <td
-                        key={column.key}
+                        onClick={() => setDetailRow(row)}
                         className={cn(
-                          column.key !== "city" && "whitespace-nowrap",
-                          column.money && "text-right",
-                          column.key === "actual_revenue" && "font-semibold",
+                          "grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 text-left",
+                          complete ? "bg-sheet-green/8" : i % 2 === 1 && "bg-muted/40",
                         )}
                       >
-                        {column.key === "city" && place(row) ? (
-                          <Num caseMode="upper" highlight={search}>
-                            {place(row)}
-                          </Num>
-                        ) : (
-                          cell(row, column.key)
-                        )}
-                      </td>
-                    ))}
-                    <td>
-                      <StatusPill row={row} />
-                    </td>
-                    <td className="pr-3.5!" onClick={(event) => event.stopPropagation()}>
-                      <div className="flex cursor-default items-center justify-end gap-1.5">
-                        {row.attachments?.length ? (
-                          <button
-                            type="button"
-                            onClick={() => setViewingFiles(row)}
-                            aria-label={`${row.attachments.length} ${row.attachments.length === 1 ? "file" : "files"} for ${row.exhibitor_name}`}
-                            className="inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-muted-foreground hover:bg-border hover:text-foreground"
+                        <span className="w-6 text-xs tabular-nums text-muted-foreground">{i + 1}</span>
+                        <span className="min-w-0">
+                          <span className="flex items-center gap-1.5">
+                            <span className="truncate text-sm font-semibold text-foreground uppercase">
+                              {row.exhibitor_name || row.show_name}
+                            </span>
+                            {(row.attachments?.length ?? 0) > 0 ? (
+                              <Paperclip className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label="Has attachments" />
+                            ) : null}
+                          </span>
+                          <span className="block truncate text-xs text-muted-foreground uppercase">
+                            Booth {row.booth_number || "—"} · {row.show_name}
+                          </span>
+                        </span>
+                        <span className="flex shrink-0 items-center gap-2.5">
+                          <span className="text-right">
+                            <span className="block text-sm font-semibold tabular-nums text-foreground">
+                              {row.actual_revenue || "—"}
+                            </span>
+                            <span className="block text-[10px] uppercase text-muted-foreground">Revenue</span>
+                          </span>
+                          <span
+                            className={cn(
+                              "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold",
+                              avatarTone(row.created_by_initials || "?"),
+                            )}
+                            aria-label={`Created by ${row.created_by_initials || "—"}`}
                           >
-                            <Paperclip className="size-3.5" /> {row.attachments.length}
-                          </button>
-                        ) : null}
-                        {isAdmin ? <Owner initials={row.created_by_initials} /> : null}
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <button
-                              type="button"
-                              className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-border hover:text-foreground focus-visible:outline-2"
-                              aria-label={`Actions for ${row.exhibitor_name}`}
-                            >
-                              <MoreHorizontal className="size-4" />
-                            </button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end" className="w-36">
-                            <DropdownMenuItem onSelect={() => startEdit(row)}>
-                              <Pencil className="mr-2 size-4" /> Edit
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onSelect={() => setViewingFiles(row)}>
-                              <Paperclip className="mr-2 size-4" /> Files ({row.attachments?.length ?? 0})
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              className="text-destructive focus:text-destructive"
-                              disabled={deleteMutation.isPending}
-                              onSelect={() => setPendingDelete(row)}
-                            >
-                              <Trash2 className="mr-2 size-4" /> Delete
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr className="border-t border-border bg-muted text-sm font-semibold [&>td]:px-2.5 [&>td]:py-3">
-                  <td className="pl-3.5!" colSpan={COLUMNS.length - MONEY_FIELDS.length + 1}>
-                    Total for {rows.length} {rows.length === 1 ? "shipment" : "shipments"}
-                  </td>
-                  {MONEY_FIELDS.map((key) => (
-                    <td key={key} className="text-right text-[13px] whitespace-nowrap">
-                      <Num>{formatMoney(totals[key] ?? 0)}</Num>
-                    </td>
-                  ))}
-                  <td colSpan={2} />
-                </tr>
-              </tfoot>
-            </table>
-          ) : (
-            empty
-          )}
-        </div>
-      </div>
-
-      {rows.length ? (
-        <dl
-          data-bottom-bar
-          className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-3 gap-2 border-t border-border bg-card px-4 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] xl:hidden"
-        >
-          {(["Costs", "Final invoice", "Revenue"] as const).map((label, i) => (
-            <div key={label} className="min-w-0">
-              <dt className="text-xs text-muted-foreground">{label}</dt>
-              <dd className="truncate text-sm font-semibold tabular-nums">
-                {formatMoney(totals[MONEY_FIELDS[i]!] ?? 0)}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      ) : null}
-
-      <Sheet open={!!detailRow} onOpenChange={(open) => !open && setDetailRow(null)}>
-        <SheetContent side="bottom" className="max-h-[85vh] overflow-y-auto rounded-t-xl p-0">
-          <SheetHeader className="border-b border-border px-4 py-4 text-left">
-            <SheetTitle className="pr-8 font-head text-xl font-medium uppercase">
-              {detailRow?.exhibitor_name || detailRow?.show_name}
-            </SheetTitle>
-            <SheetDescription className="uppercase">{detailRow?.show_name}</SheetDescription>
-          </SheetHeader>
-          {detailRow ? (
-            <>
-              <dl className="divide-y divide-border px-4">
-                {EXHIBITOR_FIELDS.filter((f) => f.key !== "show_name" && f.key !== "exhibitor_name").map((f) => (
-                  <div key={f.key} className="flex items-center justify-between gap-4 py-2.5 text-sm">
-                    <dt className="text-muted-foreground">{f.key === "state" ? "State" : f.label}</dt>
-                    <dd className="text-right font-medium uppercase">
-                      {detailRow[f.key] || <span className="text-warn normal-case">Missing</span>}
-                    </dd>
+                            {row.created_by_initials || "—"}
+                          </span>
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+              <div className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-3 gap-2 border-t border-border bg-card px-3 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] text-center shadow-[0_-4px_12px_-6px_rgb(0_0_0/0.15)]">
+                {MONEY_FIELDS.map((key) => (
+                  <div key={key} className="min-w-0">
+                    <div className="text-[10px] uppercase text-muted-foreground">
+                      {EXHIBITOR_FIELDS.find((f) => f.key === key)?.short}
+                    </div>
+                    <div className="truncate text-sm font-semibold tabular-nums">{formatMoney(totals[key] ?? 0)}</div>
                   </div>
                 ))}
-              </dl>
-              <div className="flex gap-2 border-t border-border p-4">
-                <TwButton className="min-h-11 flex-1" onClick={() => { const r = detailRow; setDetailRow(null); startEdit(r); }}>
-                  Edit
-                </TwButton>
-                <TwButton variant="secondary" className="flex-1" onClick={() => { const r = detailRow; setDetailRow(null); setViewingFiles(r); }}>
-                  Files ({detailRow.attachments?.length ?? 0})
-                </TwButton>
-                <TwButton variant="secondary" className="text-destructive" onClick={() => { const r = detailRow; setDetailRow(null); setPendingDelete(r); }}>
-                  Delete
-                </TwButton>
               </div>
             </>
-          ) : null}
-        </SheetContent>
-      </Sheet>
+          )}
+        </div>
 
+        <Sheet open={!!detailRow} onOpenChange={(o) => !o && setDetailRow(null)}>
+          <SheetContent side="bottom" className="max-h-[85vh] overflow-y-auto rounded-t-2xl p-0">
+            <SheetHeader className="border-b border-border px-4 py-4 text-left">
+              <SheetTitle className="pr-8 uppercase">{detailRow?.exhibitor_name || detailRow?.show_name}</SheetTitle>
+              <SheetDescription className="uppercase">{detailRow?.show_name}</SheetDescription>
+            </SheetHeader>
+            {detailRow ? (
+              <>
+                <dl className="divide-y divide-border px-4">
+                  {EXHIBITOR_FIELDS.filter((f) => f.key !== "show_name" && f.key !== "exhibitor_name").map((f) => (
+                    <div key={f.key} className="flex items-center justify-between gap-4 py-2.5">
+                      <dt className="text-xs uppercase text-muted-foreground">{f.label}</dt>
+                      <dd className="text-right text-sm font-medium text-foreground uppercase">{detailRow[f.key] || "—"}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <div className="flex gap-2 border-t border-border p-4">
+                  <TwButton variant="primary" className="flex-1" onClick={() => { const r = detailRow; setDetailRow(null); startEdit(r); }}>
+                    <Pencil className="h-4 w-4" /> Edit
+                  </TwButton>
+                  <TwButton variant="secondary" className="flex-1" onClick={() => { const r = detailRow; setDetailRow(null); setViewingFiles(r); }}>
+                    <Paperclip className="h-4 w-4" /> Files ({detailRow.attachments?.length ?? 0})
+                  </TwButton>
+                  <TwButton variant="danger" onClick={() => { const r = detailRow; setDetailRow(null); setPendingDelete(r); }} aria-label="Delete">
+                    <Trash2 className="h-4 w-4" />
+                  </TwButton>
+                </div>
+              </>
+            ) : null}
+          </SheetContent>
+        </Sheet>
+
+        <div className="mt-8 hidden sm:flow-root">
+          <div className="block min-w-full align-middle">
+            <div className="rounded-t-lg rounded-b-none bg-card shadow-sm ring-1 ring-border">
+              <div
+                ref={(el) => {
+                  if (!el) return;
+                  const fit = () => {
+                    const head = el.querySelector("thead") as HTMLElement | null;
+                    const foot = el.querySelector("tfoot") as HTMLElement | null;
+                    const rows = Array.from(el.querySelectorAll("tbody > tr")).slice(0, 20) as HTMLElement[];
+                    if (rows.length < 20) { el.style.maxHeight = ""; return; }
+                    const h = (head?.offsetHeight ?? 0) + (foot?.offsetHeight ?? 0) + rows.reduce((s, r) => s + r.offsetHeight, 0) + 2;
+                    el.style.maxHeight = `${h}px`;
+                  };
+                  requestAnimationFrame(fit);
+                }}
+                className="overflow-x-auto overflow-y-auto rounded-t-lg sm:overflow-x-hidden"
+              >
+                <table className="fluid-table w-full min-w-[1100px] table-auto divide-y divide-border sm:min-w-0">
+
+
+
+                  <thead>
+                    <tr className="divide-x divide-border">
+                      {isAdmin ? (
+                        <th
+                          scope="col"
+                          className="sticky top-0 z-10 w-[64px] min-w-[64px] bg-muted px-3 py-3.5 text-center text-xs font-semibold whitespace-nowrap text-foreground"
+                        >
+                          <span className="sr-only">User</span>
+                        </th>
+                      ) : null}
+                      <th scope="col" className="sticky top-0 z-10 w-10 bg-muted px-2 py-3.5 text-center text-xs font-semibold whitespace-nowrap text-foreground">#</th>
+                      <th scope="col" className="sticky top-0 z-10 w-8 bg-muted px-1 py-3.5 text-center text-xs font-semibold text-foreground"><Paperclip className="mx-auto h-3.5 w-3.5" aria-label="Attachments" /></th>
+                      {EXHIBITOR_FIELDS.map((field, index) => {
+
+                        const active = sort?.key === field.key;
+                        return (
+                          <th
+                            key={field.key}
+                            scope="col"
+                            aria-sort={
+                              active
+                                ? sort!.dir === "asc"
+                                  ? "ascending"
+                                  : "descending"
+                                : "none"
+                            }
+                            className={cn(
+                              "sticky top-0 z-10 bg-muted px-3 py-3.5 text-left text-xs font-semibold whitespace-nowrap text-foreground",
+                            )}
+                          >
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => toggleSort(field.key)}
+                                className="group inline-flex items-center gap-1 rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                                aria-label={`Sort by ${field.label}`}
+                              >
+                                <span
+                                  className={cn(
+                                    valueCase === "upper" && "uppercase",
+                                    headerMode === "short" && "tracking-wide",
+                                    headerMode === "full" && "md:whitespace-normal",
+                                  )}
+                                >
+                                  {headerMode === "short" ? field.short : field.label}
+                                </span>
+                                <span
+                                  className={cn(
+                                    "rounded text-muted-foreground",
+                                    !active &&
+                                      "hidden group-hover:inline-flex group-focus-visible:inline-flex",
+                                  )}
+                                >
+                                  {active ? (
+                                    sort!.dir === "asc" ? (
+                                      <ChevronUp className="h-3.5 w-3.5" />
+                                    ) : (
+                                      <ChevronDown className="h-3.5 w-3.5" />
+                                    )
+                                  ) : (
+                                    <ArrowUpDown className="h-3.5 w-3.5" />
+                                  )}
+                                </span>
+                              </button>
+                            </div>
+                          </th>
+                        );
+                      })}
+
+                      <th
+                        scope="col"
+                        className="sticky top-0 z-10 w-24 min-w-24 bg-muted px-1 py-3.5 text-right text-sm font-semibold whitespace-nowrap text-foreground"
+                      >
+                        <span className="sr-only">Actions</span>
+                      </th>
+
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border bg-card">
+                    {refreshing ? <SkeletonRows rows={Math.max(pageRows.length, 5)} columns={EXHIBITOR_FIELDS.length + (isAdmin ? 4 : 3)} /> : null}
+                    {!refreshing && pageRows.map((row, rowIndex) => {
+                      const complete = EXHIBITOR_FIELDS.every((f) => String(row[f.key] ?? "").trim() !== "");
+                      return (
+                        <tr
+                          key={row.id}
+                          className={cn(
+                            "divide-x divide-border",
+                            complete
+                              ? "bg-sheet-green/8 hover:bg-sheet-green/15"
+                              : cn(rowIndex % 2 === 1 && "bg-muted/40", "hover:bg-muted/60"),
+                          )}
+                        >
+                          {isAdmin ? (
+                            <td className="w-[64px] min-w-[64px] px-3 py-2 text-center text-sm whitespace-nowrap">
+                              <span className="inline-flex items-center gap-1">
+                              <span
+                                className={cn(
+                                  "inline-flex h-7 w-7 items-center justify-center rounded-full text-[11px] font-semibold",
+                                  avatarTone(row.created_by_initials || "?"),
+                                )}
+                                aria-label={`Created by ${row.created_by_initials || "—"}`}
+                              >
+                                {row.created_by_initials || "—"}
+                              </span>
+                              
+                              </span>
+
+                            </td>
+                          ) : null}
+                          <td className="w-10 px-2 py-2 text-center text-sm whitespace-nowrap text-muted-foreground tabular-nums">
+                            <span className="inline-flex items-center gap-1">
+                              {rowIndex + 1}
+                              
+                            </span>
+                          </td>
+                          <td className="w-8 px-1 py-2 text-center text-sm">
+                            {(row.attachments?.length ?? 0) > 0 ? (
+                              <button
+                                type="button"
+                                onClick={() => setViewingFiles(row)}
+                                aria-label={`${row.attachments.length} attachment${row.attachments.length === 1 ? "" : "s"}`}
+                                className="inline-flex text-foreground"
+                              >
+                                <Paperclip className="h-3.5 w-3.5" />
+                              </button>
+                            ) : null}
+                          </td>
+                          {EXHIBITOR_FIELDS.map((field, index) => (
+
+                            <td
+                              key={field.key}
+                              className={cn(
+                                "px-3 py-2 text-sm whitespace-nowrap text-foreground",
+                                index === 0 && "font-medium text-foreground",
+                              )}
+                            >
+                              {row[field.key] ? (
+                                <Num caseMode={valueCase} highlight={search}>
+                                  {row[field.key]}
+                                </Num>
+                              ) : (
+                                <span className="text-muted-foreground/50">—</span>
+                              )}
+                            </td>
+                          ))}
+                          <td className="w-24 min-w-24 px-1 py-2 text-center text-sm whitespace-nowrap">
+                            {(
+                              <div className="flex justify-center gap-1">
+                                <DropdownMenu>
+                                  <DropdownMenuTrigger asChild>
+                                    <button
+                                      type="button"
+                                      className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-2 focus:-outline-offset-2 focus:outline-primary"
+                                      aria-label={`Actions for ${row.exhibitor_name}`}
+                                    >
+                                      <MoreHorizontal className="h-4 w-4" />
+                                    </button>
+                                  </DropdownMenuTrigger>
+
+                                  <DropdownMenuContent align="end" className="w-36">
+                                    <DropdownMenuItem
+                                      className="cursor-pointer"
+                                      onSelect={() => startEdit(row)}
+                                    >
+                                      <Pencil className="mr-2 h-4 w-4" />
+                                      Edit
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem
+                                      className="cursor-pointer"
+                                      onSelect={() => setViewingFiles(row)}
+                                    >
+                                      <Paperclip className="mr-2 h-4 w-4" />
+                                      Files ({row.attachments?.length ?? 0})
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem
+                                      className="cursor-pointer text-destructive focus:text-destructive"
+                                      disabled={deleteMutation.isPending}
+                                      onSelect={() => setPendingDelete(row)}
+                                    >
+                                      <Trash2 className="mr-2 h-4 w-4" />
+                                      Delete
+                                    </DropdownMenuItem>
+                                  </DropdownMenuContent>
+                                </DropdownMenu>
+                              </div>
+
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    {!refreshing && pageRows.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={EXHIBITOR_FIELDS.length + (isAdmin ? 4 : 3)}
+                          className="px-6 py-16 text-center"
+                        >
+                          {exhibitors.length === 0 ? (
+                            <div className="mx-auto max-w-sm">
+                              <Inbox
+                                className="mx-auto h-10 w-10 text-muted-foreground/40"
+                                aria-hidden="true"
+                              />
+                              <h3 className="mt-3 text-sm font-semibold text-foreground">
+                                No exhibitors yet
+                              </h3>
+                              <p className="mt-1 text-sm text-muted-foreground">
+                                Add your first exhibitor to start tracking PAFs, quotes, and
+                                receiver numbers.
+                              </p>
+                              <button type="button" onClick={openCreate} className={cn(twButtonClass("primary"), "mt-5")}>
+                                <Plus className="-ml-0.5 h-4 w-4" />
+                                Add exhibitor
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="mx-auto max-w-sm">
+                              <SearchX
+                                className="mx-auto h-10 w-10 text-muted-foreground/40"
+                                aria-hidden="true"
+                              />
+                              <h3 className="mt-3 text-sm font-semibold text-foreground">
+                                No matching exhibitors
+                              </h3>
+                              <p className="mt-1 text-sm text-muted-foreground">
+                                No records match your current search or filters. Try a different
+                                term or clear the filters.
+                              </p>
+                              <TwButton
+                                variant="secondary"
+                                className="mt-5"
+                                disabled={!hasFilters}
+                                onClick={clearFilters}
+                              >
+                                <X className="-ml-0.5 h-4 w-4" />
+                                Clear search and filters
+                              </TwButton>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    ) : null}
+                  </tbody>
+                  {rows.length > 0 ? (
+                    <tfoot className="border-t-2 border-border bg-muted/60 font-semibold">
+                      <tr className="divide-x divide-border">
+                        <td className="px-3 py-2.5 text-xs uppercase text-muted-foreground" colSpan={isAdmin ? 4 : 3}>
+                          Total
+                        </td>
+                        {EXHIBITOR_FIELDS.slice(1).map((field) => (
+                          <td key={field.key} className="whitespace-nowrap px-3 py-2.5 text-sm">
+                            {(MONEY_FIELDS as readonly string[]).includes(field.key) ? (
+                              <Num>{formatMoney(totals[field.key] ?? 0)}</Num>
+                            ) : null}
+                          </td>
+                        ))}
+                        <td className="px-3 py-2.5" />
+                      </tr>
+                    </tfoot>
+                  ) : null}
+                </table>
+              </div>
+
+
+
+            </div>
+          </div>
+        </div>
+      </div>
       <AlertDialog
         open={pendingDelete !== null}
         onOpenChange={(open) => !open && setPendingDelete(null)}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete this shipment?</AlertDialogTitle>
+            <AlertDialogTitle>Delete this exhibitor?</AlertDialogTitle>
             <AlertDialogDescription>
               {pendingDelete?.exhibitor_name} will be permanently removed. This
               can&apos;t be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel className="rounded-full">Cancel</AlertDialogCancel>
             <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              className="rounded-full bg-destructive text-destructive-foreground hover:bg-destructive/90"
               onClick={(event) => {
                 event.preventDefault();
                 if (pendingDelete) deleteMutation.mutate(pendingDelete.id);
@@ -846,15 +1074,15 @@ function TrackerPage() {
           className="flex w-full flex-col gap-0 p-0 sm:max-w-xl [&>button]:right-4 [&>button]:top-8 [&>button]:-translate-y-1/2 [&>button>svg]:h-6 [&>button>svg]:w-6"
         >
           <SheetHeader className="flex h-16 shrink-0 flex-row items-center border-b border-border bg-card px-4 py-0 sm:px-6">
-            <SheetTitle className="font-head text-xl font-medium">Edit shipment</SheetTitle>
-            <SheetDescription className="sr-only">Update this shipment.</SheetDescription>
+            <SheetTitle className="text-base font-semibold">Edit exhibitor</SheetTitle>
+            <SheetDescription className="sr-only">Update this exhibitor record.</SheetDescription>
           </SheetHeader>
           <div className="flex min-h-0 flex-1 flex-col">
             {draft ? (
               <ExhibitorForm
                 initialValues={draft}
                 initialAttachments={exhibitors.find((r) => r.id === editingId)?.attachments ?? []}
-                submitLabel="Save changes"
+                submitLabel="Save Changes"
                 currentId={editingId ?? undefined}
                 pending={saveMutation.isPending}
                 onSubmit={(values, attachments) => {

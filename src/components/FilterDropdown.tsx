@@ -37,7 +37,7 @@ export function FilterDropdown({
       <DropdownMenuTrigger
         aria-label={ariaLabel}
         className={cn(
-          "inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md border border-border bg-card h-9.5 pl-3 pr-2.5 text-sm font-medium text-foreground transition-colors hover:bg-muted focus:outline-2 focus:-outline-offset-2 focus:outline-primary data-[state=open]:bg-muted",
+          "inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full border border-border bg-card py-1.5 pl-4 pr-3 text-sm font-semibold text-foreground transition-colors hover:bg-muted focus:outline-2 focus:-outline-offset-2 focus:outline-primary data-[state=open]:bg-muted",
           className,
         )}
       >
@@ -51,7 +51,7 @@ export function FilterDropdown({
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="start"
-        className="max-h-80 w-64 overflow-y-auto rounded-lg p-1.5"
+        className="max-h-80 w-64 overflow-y-auto rounded-xl p-2"
       >
         {options.map((option) => {
           const selected = option.value === value;
@@ -61,12 +61,12 @@ export function FilterDropdown({
               onSelect={() => onChange(option.value)}
               className={cn(
                 "flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium",
-                selected && "bg-brand-soft",
+                selected && "bg-muted",
               )}
             >
               <span className="min-w-0 flex-1 truncate">{option.label}</span>
               {selected ? (
-                <Check aria-hidden className="h-4 w-4 shrink-0" />
+                <Check aria-hidden className="h-4 w-4 shrink-0 text-primary" />
               ) : null}
             </DropdownMenuItem>
           );

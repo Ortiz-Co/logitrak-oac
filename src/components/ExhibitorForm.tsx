@@ -204,7 +204,7 @@ export function ExhibitorForm({
             aria-invalid={errors.show_name ? true : undefined}
             onChange={(event) => set("show_name", event.target.value)}
             className={cn(
-              "block h-9 w-full cursor-pointer appearance-none rounded-md border border-input bg-card px-3 pr-10 text-sm uppercase text-foreground transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30",
+              "block h-10 w-full cursor-pointer appearance-none rounded-full border border-input bg-card px-4 pr-10 text-sm uppercase text-foreground shadow-sm transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30",
               errors.show_name && "border-destructive focus:border-destructive focus:ring-destructive/30",
             )}
 
@@ -265,7 +265,7 @@ export function ExhibitorForm({
                       aria-invalid={error ? true : undefined}
                       onChange={(event) => set("state", event.target.value)}
                       className={cn(
-                        "block h-9 w-full cursor-pointer appearance-none rounded-md border border-input bg-card px-3 pr-10 text-sm uppercase text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30",
+                        "block h-10 w-full cursor-pointer appearance-none rounded-full border border-input bg-card px-4 pr-10 text-sm uppercase text-foreground shadow-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30",
                         error && "border-destructive",
                       )}
                     >
@@ -350,7 +350,7 @@ export function ExhibitorForm({
             className="ml-auto"
             disabled={deletePending}
             onClick={() => {
-              if (confirm("Delete this shipment? This cannot be undone.")) onDelete();
+              if (confirm("Delete this exhibitor row? This cannot be undone.")) onDelete();
             }}
           >
             {deletePending ? "Deleting..." : "Delete"}

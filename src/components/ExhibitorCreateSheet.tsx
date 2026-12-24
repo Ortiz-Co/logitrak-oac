@@ -31,7 +31,7 @@ export function ExhibitorCreateSheet({
     onSuccess: async () => {
       window.sessionStorage.removeItem(DRAFT_KEY);
       await queryClient.invalidateQueries({ queryKey: ["exhibitors"] });
-      toast.success("Shipment added");
+      toast.success("Exhibitor added");
       onOpenChange(false);
     },
     onError: (error: Error) => toast.error(error.message),
@@ -77,7 +77,7 @@ export function ExhibitorCreateSheet({
         className="flex w-full flex-col gap-0 p-0 sm:max-w-xl [&>button]:right-4 [&>button]:top-8 [&>button]:-translate-y-1/2 [&>button>svg]:h-6 [&>button>svg]:w-6"
       >
         <SheetHeader className="flex h-16 shrink-0 flex-row items-center border-b border-border bg-card px-4 py-0 sm:px-6">
-          <SheetTitle className="font-head text-xl font-medium">New shipment</SheetTitle>
+          <SheetTitle className="text-base font-semibold">Add exhibitor</SheetTitle>
           <SheetDescription className="sr-only">
             Add a new exhibitor record.
           </SheetDescription>
@@ -86,7 +86,7 @@ export function ExhibitorCreateSheet({
           <ExhibitorForm
             draftKey={DRAFT_KEY}
             initialValues={EMPTY_EXHIBITOR}
-            submitLabel="Add shipment"
+            submitLabel="Add Exhibitor"
             pending={mutation.isPending}
             onSubmit={(values, attachments) => mutation.mutate({ values, attachments })}
             onCancel={() => onOpenChange(false)}
