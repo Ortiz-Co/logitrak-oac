@@ -19,17 +19,18 @@ export type Database = {
           action: string
           actor_id: string | null
           actor_initials: string
-          changes: Json
+          changes: NonNullable<Json>
           created_at: string
           exhibitor_id: string | null
           exhibitor_name: string
           id: string
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor_id?: string | null
           actor_initials?: string
-          changes?: Json
+          changes?: NonNullable<Json>
           created_at?: string
           exhibitor_id?: string | null
           exhibitor_name?: string
@@ -39,7 +40,7 @@ export type Database = {
           action?: string
           actor_id?: string | null
           actor_initials?: string
-          changes?: Json
+          changes?: NonNullable<Json>
           created_at?: string
           exhibitor_id?: string | null
           exhibitor_name?: string
@@ -56,6 +57,7 @@ export type Database = {
           name: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -78,7 +80,7 @@ export type Database = {
         Row: {
           actual_costs: string
           actual_revenue: string
-          attachments: Json
+          attachments: NonNullable<Json>
           booth_number: string
           city: string
           created_at: string
@@ -97,10 +99,11 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           actual_costs?: string
           actual_revenue?: string
-          attachments?: Json
+          attachments?: NonNullable<Json>
           booth_number?: string
           city?: string
           created_at?: string
@@ -122,7 +125,7 @@ export type Database = {
         Update: {
           actual_costs?: string
           actual_revenue?: string
-          attachments?: Json
+          attachments?: NonNullable<Json>
           booth_number?: string
           city?: string
           created_at?: string
@@ -154,6 +157,7 @@ export type Database = {
           updated_at: string
           username: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           first_name?: string
@@ -183,20 +187,21 @@ export type Database = {
           created_by_initials: string
           current_status: string
           exhibitor_id: string
-          follow_ups: Json
+          follow_ups: NonNullable<Json>
           id: string
-          key_events: Json
+          key_events: NonNullable<Json>
           raw_text: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string
           created_by_initials?: string
           current_status?: string
           exhibitor_id: string
-          follow_ups?: Json
+          follow_ups?: NonNullable<Json>
           id?: string
-          key_events?: Json
+          key_events?: NonNullable<Json>
           raw_text: string
         }
         Update: {
@@ -205,9 +210,9 @@ export type Database = {
           created_by_initials?: string
           current_status?: string
           exhibitor_id?: string
-          follow_ups?: Json
+          follow_ups?: NonNullable<Json>
           id?: string
-          key_events?: Json
+          key_events?: NonNullable<Json>
           raw_text?: string
         }
         Relationships: []
@@ -219,6 +224,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           password: string
@@ -240,6 +246,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -266,7 +273,7 @@ export type Database = {
         }
         Returns: boolean
       }
-      is_app_member: { Args: never; Returns: boolean }
+      is_app_member: { Args: Record<PropertyKey, never>; Returns: boolean }
     }
     Enums: {
       app_role: "admin" | "user"
