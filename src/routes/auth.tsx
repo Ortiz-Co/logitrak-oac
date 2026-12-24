@@ -6,7 +6,7 @@ import oacMark from "@/assets/oac-mark.svg";
 import freightLogo from "@/assets/freighttrak-logo.svg";
 import { supabase } from "@/integrations/supabase/client";
 import { TwButton, TwInput, TwLabel } from "@/components/ui/tw";
-import { checkMembership, readOAuthError, saveSignInNotice, takeSignInNotice } from "@/lib/membership";
+import { checkMembership, microsoftSignInUrl, readOAuthError, saveSignInNotice, takeSignInNotice } from "@/lib/membership";
 import { usernameToEmail } from "@/lib/username";
 
 export const Route = createFileRoute("/auth")({
@@ -80,21 +80,10 @@ function AuthPage() {
     if (notice) setError(notice);
   }, []);
 
-  async function onMicrosoft() {
+  function onMicrosoft() {
     setError(null);
     setMicrosoftPending(true);
-    const { error: oauthError } = await supabase.auth.signInWithOAuth({
-      provider: "azure",
-      options: {
-        scopes: "email",
-        redirectTo: `${window.location.origin}/auth`,
-        queryParams: { prompt: "select_account" },
-      },
-    });
-    if (oauthError) {
-      setMicrosoftPending(false);
-      setError("Microsoft sign-in didn't work. Please try again or use your username.");
-    }
+    window.location.assign(microsoftSignInUrl(`${window.location.origin}/auth`));
   }
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -136,7 +125,7 @@ function AuthPage() {
             variant="secondary"
             className="w-full gap-x-3 py-3 text-base font-semibold"
             disabled={microsoftPending || pending}
-            onClick={() => void onMicrosoft()}
+            onClick={onMicrosoft}
           >
             <svg viewBox="0 0 21 21" className="size-5" aria-hidden="true">
               <path fill="#f25022" d="M1 1h9v9H1z" />

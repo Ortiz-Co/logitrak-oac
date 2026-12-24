@@ -11,6 +11,26 @@ const MESSAGES: Record<string, string> = {
   conflict: "We couldn't connect this Microsoft account. Ask an admin for help.",
 };
 
+/**
+ * The backend's Microsoft sign-in has to start on an address Lovable serves; it
+ * then returns to `returnTo` with the session. `returnTo` must be listed in
+ * Lovable under Users > Settings > Advanced > Redirect URLs.
+ */
+const SIGN_IN_START = "https://logitrak-oac.lovable.app/~oauth/initiate";
+
+export function microsoftSignInUrl(returnTo: string): string {
+  const state = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+  const params = new URLSearchParams({
+    provider: "microsoft",
+    redirect_uri: returnTo,
+    state,
+    prompt: "select_account",
+  });
+  return `${SIGN_IN_START}?${params.toString()}`;
+}
+
 const confirmed = new Set<string>();
 
 /**
