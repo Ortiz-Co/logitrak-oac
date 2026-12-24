@@ -19,7 +19,7 @@ const PROBLEMS: Record<string, string> = {
   ended: "Your session ended. Please sign in again.",
 };
 
-type Search = { problem?: string; as?: string; signedout?: string };
+type Search = { problem?: string; missing?: string; as?: string; signedout?: string };
 
 export const Route = createFileRoute("/auth")({
   ssr: false,
@@ -42,7 +42,7 @@ export const Route = createFileRoute("/auth")({
   validateSearch: (search: Record<string, unknown>): Search => {
     const text = (name: string) =>
       search[name] == null ? {} : { [name]: String(search[name]).slice(0, 200) };
-    return { ...text("problem"), ...text("as"), ...text("signedout") };
+    return { ...text("problem"), ...text("as"), ...text("missing"), ...text("signedout") };
   },
   beforeLoad: async () => {
     const me = await getMe().catch(() => null);
@@ -52,10 +52,11 @@ export const Route = createFileRoute("/auth")({
 });
 
 function AuthPage() {
-  const { problem, as, signedout } = Route.useSearch();
+  const { problem, as, missing, signedout } = Route.useSearch();
   const [opening, setOpening] = useState(false);
   const message = problem ? (PROBLEMS[problem] ?? PROBLEMS["failed"]) : null;
   const account = as && /^[^\s@<>]+@[^\s@<>]+$/.test(as) ? as : null;
+  const names = missing && /^[A-Z_,]+$/.test(missing) ? missing.replaceAll(",", ", ") : null;
   // Let people choose the account when the last one didn't work or they just signed out.
   const signIn = `/api/auth/login${problem || signedout ? "?pick=1" : ""}`;
 
@@ -88,6 +89,7 @@ function AuthPage() {
           {message ? (
             <div className="mb-6 text-sm" role="alert">
               <p className="text-destructive">{message}</p>
+              {names ? <p className="mt-1 text-muted-foreground">Missing: {names}</p> : null}
               {account ? (
                 <p className="mt-1 text-muted-foreground">You signed in as {account}.</p>
               ) : null}

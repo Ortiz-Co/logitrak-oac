@@ -51,7 +51,7 @@ const problem = (code: string, as = "") =>
 async function login(request: Request) {
   if (missingSettings().length) {
     console.error("Missing settings:", missingSettings().join(", "));
-    return problem("setup");
+    return go(`/auth?problem=setup&missing=${missingSettings().join(",")}`);
   }
   const url = new URL(request.url);
   const home = homeOrigin(request);
@@ -118,7 +118,7 @@ async function findMember(oid: string, email: string, name: string) {
 let jwks: ReturnType<typeof createRemoteJWKSet> | undefined;
 
 async function callback(request: Request) {
-  if (missingSettings().length) return problem("setup");
+  if (missingSettings().length) return go(`/auth?problem=setup&missing=${missingSettings().join(",")}`);
   const url = new URL(request.url);
   const flow = await unseal(readCookie(request, FLOW), "flow");
   if (url.searchParams.get("error")) {
