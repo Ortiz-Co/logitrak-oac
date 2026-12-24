@@ -1,13 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Camera, ExternalLink, Loader2, Paperclip, X } from "lucide-react";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+import { fileUrl, MAX_FILE_BYTES, safeFileName, uploadFile } from "@/lib/files";
 import type { Attachment } from "@/lib/exhibitors.functions";
 import { TwLabel } from "@/components/ui/tw";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
-const BUCKET = "exhibitor-attachments";
-const MAX_BYTES = 20 * 1024 * 1024;
 const IMAGE_RE = /\.(png|jpe?g|gif|webp|bmp|svg|avif)$/i;
 
 function formatSize(bytes?: number) {
@@ -32,43 +30,25 @@ export function AttachmentsField({
   const inputRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
-  const [urls, setUrls] = useState<Record<string, string>>({});
   const [viewing, setViewing] = useState<Attachment | null>(null);
-
-  useEffect(() => {
-    const missing = value.filter((a) => !urls[a.path]).map((a) => a.path);
-    if (missing.length === 0) return;
-    let cancelled = false;
-    supabase.storage
-      .from(BUCKET)
-      .createSignedUrls(missing, 3600)
-      .then(({ data }) => {
-        if (cancelled || !data) return;
-        setUrls((prev) => {
-          const next = { ...prev };
-          for (const d of data) if (d.path && d.signedUrl) next[d.path] = d.signedUrl;
-          return next;
-        });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [value, urls]);
 
   const upload = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
     setUploading(true);
     const added: Attachment[] = [];
     for (const file of Array.from(files)) {
-      if (file.size > MAX_BYTES) {
+      if (file.size > MAX_FILE_BYTES) {
         toast.error(`${file.name} is larger than 20 MB.`);
         continue;
       }
-      const safe = file.name.replace(/[^\w.\-]+/g, "_");
-      const path = `${crypto.randomUUID()}/${safe}`;
-      const { error } = await supabase.storage.from(BUCKET).upload(path, file, file.type ? { contentType: file.type } : {});
-      if (error) toast.error(`Couldn't upload ${file.name}: ${error.message}`);
-      else added.push({ path, name: file.name, size: file.size });
+      const path = `${crypto.randomUUID()}/${safeFileName(file.name)}`;
+      try {
+        await uploadFile(path, file);
+        added.push({ path, name: file.name, size: file.size });
+      } catch (error) {
+        console.error(error);
+        toast.error(`Couldn't upload ${file.name}. Please try again.`);
+      }
     }
     setUploading(false);
     if (added.length) onChange?.([...value, ...added]);
@@ -80,15 +60,10 @@ export function AttachmentsField({
       setViewing(item);
       return;
     }
-    const url = urls[item.path];
-    if (!url) {
-      toast.error("Still loading that file, try again in a moment.");
-      return;
-    }
-    window.open(url, "_blank", "noopener");
+    window.open(fileUrl(item.path), "_blank", "noopener");
   };
 
-  const viewingUrl = viewing ? urls[viewing.path] : undefined;
+  const viewingUrl = viewing ? fileUrl(viewing.path) : undefined;
 
   return (
     <div>
@@ -142,7 +117,7 @@ export function AttachmentsField({
       {value.length > 0 ? (
         <ul className={readOnly ? "space-y-2" : "mt-3 space-y-2"}>
           {value.map((item) => {
-            const url = urls[item.path];
+            const url = fileUrl(item.path);
             const img = isImage(item);
             return (
               <li
@@ -155,7 +130,7 @@ export function AttachmentsField({
                   aria-label={`View ${item.name}`}
                   className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-muted"
                 >
-                  {img && url ? (
+                  {img ? (
                     <img src={url} alt="" className="h-full w-full object-cover" />
                   ) : (
                     <Paperclip className="h-4 w-4 text-muted-foreground" />

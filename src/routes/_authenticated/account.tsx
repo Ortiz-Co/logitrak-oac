@@ -8,17 +8,15 @@ export const Route = createFileRoute("/_authenticated/account")({
       { title: "My account | FreightTRAK" },
       {
         name: "description",
-        content: "View your FreightTRAK profile details, username, initials and account role.",
+        content: "View your FreightTRAK profile details, work email, initials and account role.",
       },
       { property: "og:title", content: "My account | FreightTRAK" },
       {
         property: "og:description",
-        content: "View your FreightTRAK profile details, username, initials and account role.",
+        content: "View your FreightTRAK profile details, work email, initials and account role.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { property: "og:image", content: "https://logitrak-oac.lovable.app/og-image.png" },
-      { name: "twitter:image", content: "https://logitrak-oac.lovable.app/og-image.png" },
     ],
   }),
   component: AccountPage,
@@ -59,14 +57,14 @@ function AccountPage() {
               <p className="text-base font-semibold text-foreground">
                 {me.profile.first_name} {me.profile.last_name}
               </p>
-              <p className="text-sm text-muted-foreground">{me.profile.username}</p>
+              <p className="text-sm text-muted-foreground">{me.profile.email}</p>
             </div>
           </div>
 
           <div className="mt-6">
             <Row label="First name" value={me.profile.first_name} />
             <Row label="Last name" value={me.profile.last_name} />
-            <Row label="Username" value={me.profile.username} />
+            <Row label="Work email" value={me.profile.email} />
             <Row label="Initials" value={me.profile.initials} />
             <Row
               label="Role"

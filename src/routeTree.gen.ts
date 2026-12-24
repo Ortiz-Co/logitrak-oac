@@ -14,8 +14,11 @@ import { Route as AuthRouteImport } from './routes/auth'
 import { Route as NewRouteImport } from './routes/new'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
 import { Route as AuthenticatedAccountRouteImport } from './routes/_authenticated/account'
+import { Route as AuthenticatedImportRouteImport } from './routes/_authenticated/import'
 import { Route as AuthenticatedShowsRouteImport } from './routes/_authenticated/shows'
 import { Route as AuthenticatedUsersRouteImport } from './routes/_authenticated/users'
+import { Route as ApiAuthStepRouteImport } from './routes/api/auth/$step'
+import { Route as ApiFilesSplatRouteImport } from './routes/api/files.$'
 
 const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
   id: '/_authenticated',
@@ -41,6 +44,11 @@ const AuthenticatedAccountRoute = AuthenticatedAccountRouteImport.update({
   path: '/account',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedImportRoute = AuthenticatedImportRouteImport.update({
+  id: '/import',
+  path: '/import',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedShowsRoute = AuthenticatedShowsRouteImport.update({
   id: '/shows',
   path: '/shows',
@@ -51,22 +59,38 @@ const AuthenticatedUsersRoute = AuthenticatedUsersRouteImport.update({
   path: '/users',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const ApiAuthStepRoute = ApiAuthStepRouteImport.update({
+  id: '/api/auth/$step',
+  path: '/api/auth/$step',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiFilesSplatRoute = ApiFilesSplatRouteImport.update({
+  id: '/api/files/$',
+  path: '/api/files/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
   '/auth': typeof AuthRoute
   '/new': typeof NewRoute
   '/account': typeof AuthenticatedAccountRoute
+  '/import': typeof AuthenticatedImportRoute
   '/shows': typeof AuthenticatedShowsRoute
   '/users': typeof AuthenticatedUsersRoute
+  '/api/auth/$step': typeof ApiAuthStepRoute
+  '/api/files/$': typeof ApiFilesSplatRoute
 }
 export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/new': typeof NewRoute
   '/account': typeof AuthenticatedAccountRoute
+  '/import': typeof AuthenticatedImportRoute
   '/shows': typeof AuthenticatedShowsRoute
   '/users': typeof AuthenticatedUsersRoute
   '/': typeof AuthenticatedIndexRoute
+  '/api/auth/$step': typeof ApiAuthStepRoute
+  '/api/files/$': typeof ApiFilesSplatRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -74,30 +98,56 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/new': typeof NewRoute
   '/_authenticated/account': typeof AuthenticatedAccountRoute
+  '/_authenticated/import': typeof AuthenticatedImportRoute
   '/_authenticated/shows': typeof AuthenticatedShowsRoute
   '/_authenticated/users': typeof AuthenticatedUsersRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
+  '/api/auth/$step': typeof ApiAuthStepRoute
+  '/api/files/$': typeof ApiFilesSplatRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/auth' | '/new' | '/account' | '/shows' | '/users'
+  fullPaths:
+    | '/'
+    | '/auth'
+    | '/new'
+    | '/account'
+    | '/import'
+    | '/shows'
+    | '/users'
+    | '/api/auth/$step'
+    | '/api/files/$'
   fileRoutesByTo: FileRoutesByTo
-  to: '/auth' | '/new' | '/account' | '/shows' | '/users' | '/'
+  to:
+    | '/auth'
+    | '/new'
+    | '/account'
+    | '/import'
+    | '/shows'
+    | '/users'
+    | '/'
+    | '/api/auth/$step'
+    | '/api/files/$'
   id:
     | '__root__'
     | '/_authenticated'
     | '/auth'
     | '/new'
     | '/_authenticated/account'
+    | '/_authenticated/import'
     | '/_authenticated/shows'
     | '/_authenticated/users'
     | '/_authenticated/'
+    | '/api/auth/$step'
+    | '/api/files/$'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
   NewRoute: typeof NewRoute
+  ApiAuthStepRoute: typeof ApiAuthStepRoute
+  ApiFilesSplatRoute: typeof ApiFilesSplatRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -137,6 +187,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAccountRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/import': {
+      id: '/_authenticated/import'
+      path: '/import'
+      fullPath: '/import'
+      preLoaderRoute: typeof AuthenticatedImportRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/shows': {
       id: '/_authenticated/shows'
       path: '/shows'
@@ -151,11 +208,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedUsersRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/api/auth/$step': {
+      id: '/api/auth/$step'
+      path: '/api/auth/$step'
+      fullPath: '/api/auth/$step'
+      preLoaderRoute: typeof ApiAuthStepRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/files/$': {
+      id: '/api/files/$'
+      path: '/api/files/$'
+      fullPath: '/api/files/$'
+      preLoaderRoute: typeof ApiFilesSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAccountRoute: typeof AuthenticatedAccountRoute
+  AuthenticatedImportRoute: typeof AuthenticatedImportRoute
   AuthenticatedShowsRoute: typeof AuthenticatedShowsRoute
   AuthenticatedUsersRoute: typeof AuthenticatedUsersRoute
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
@@ -163,6 +235,7 @@ interface AuthenticatedRouteRouteChildren {
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAccountRoute: AuthenticatedAccountRoute,
+  AuthenticatedImportRoute: AuthenticatedImportRoute,
   AuthenticatedShowsRoute: AuthenticatedShowsRoute,
   AuthenticatedUsersRoute: AuthenticatedUsersRoute,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
@@ -175,6 +248,8 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
   NewRoute: NewRoute,
+  ApiAuthStepRoute: ApiAuthStepRoute,
+  ApiFilesSplatRoute: ApiFilesSplatRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

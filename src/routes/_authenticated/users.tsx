@@ -3,16 +3,14 @@ import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/r
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { toast } from "sonner";
-import { ChevronDown, Copy, Eye, EyeOff } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { TwButton, TwInput, TwLabel } from "@/components/ui/tw";
 import {
   addMember,
   getMe,
-  listPendingMembers,
   listUsers,
-  removePendingMember,
-  saveUserPassword,
   setMemberEmail,
+  setMemberRole,
   setUserActive,
   type AppUser,
 } from "@/lib/users.functions";
@@ -32,33 +30,23 @@ export const Route = createFileRoute("/_authenticated/users")({
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { property: "og:image", content: "https://logitrak-oac.lovable.app/og-image.png" },
-      { name: "twitter:image", content: "https://logitrak-oac.lovable.app/og-image.png" },
     ],
   }),
   component: UsersPage,
 });
 
 const usersQuery = queryOptions({ queryKey: ["users"], queryFn: () => listUsers() });
-const pendingQuery = queryOptions({
-  queryKey: ["pending-members"],
-  queryFn: () => listPendingMembers(),
-});
 const meQuery = queryOptions({ queryKey: ["me"], queryFn: () => getMe() });
 
 function UsersPage() {
   const queryClient = useQueryClient();
   const { data: users } = useQuery(usersQuery);
   const { data: me } = useQuery(meQuery);
-  const { data: pending } = useQuery({ ...pendingQuery, enabled: Boolean(me?.isAdmin) });
   const create = useServerFn(addMember);
-  const removePending = useServerFn(removePendingMember);
   const setEmailFor = useServerFn(setMemberEmail);
   const [emailDraft, setEmailDraft] = useState<Record<string, string>>({});
   const setActive = useServerFn(setUserActive);
-  const [shown, setShown] = useState<Record<string, boolean>>({});
-  const [draft, setDraft] = useState<Record<string, string>>({});
-  const savePassword = useServerFn(saveUserPassword);
+  const setRoleFor = useServerFn(setMemberRole);
 
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
@@ -77,7 +65,7 @@ function UsersPage() {
         },
       }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["pending-members"] });
+      await queryClient.invalidateQueries({ queryKey: ["users"] });
       setFirstName("");
       setLastName("");
       setEmail("");
@@ -86,15 +74,6 @@ function UsersPage() {
       toast.success("Added. They can now sign in with Microsoft.");
     },
     onError: (err: Error) => setError(err.message),
-  });
-
-  const removeMutation = useMutation({
-    mutationFn: (pendingEmail: string) => removePending({ data: { email: pendingEmail } }),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["pending-members"] });
-      toast.success("Removed");
-    },
-    onError: (err: Error) => toast.error(err.message),
   });
 
   const emailMutation = useMutation({
@@ -120,12 +99,11 @@ function UsersPage() {
     onError: (err: Error) => toast.error(err.message),
   });
 
-  const saveMutation = useMutation({
-    mutationFn: (vars: { id: string; password: string }) => savePassword({ data: vars }),
-    onSuccess: async (_result, vars) => {
-      setDraft((prev) => ({ ...prev, [vars.id]: "" }));
+  const roleMutation = useMutation({
+    mutationFn: (vars: { id: string; role: "admin" | "user" }) => setRoleFor({ data: vars }),
+    onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["users"] });
-      toast.success("Password saved");
+      toast.success("Role updated");
     },
     onError: (err: Error) => toast.error(err.message),
   });
@@ -145,8 +123,7 @@ function UsersPage() {
     <main className="px-4 py-8 sm:px-6 lg:px-8">
       <h1 className="text-xl font-bold tracking-tight text-foreground">Users</h1>
       <p className="mt-1 text-sm text-muted-foreground">
-        Add people by work email and they sign in with their Microsoft account. Current users keep
-        their password until the first time they use Microsoft.
+        Add people by work email. They sign in with their Ortiz&amp;Co. Microsoft account.
       </p>
 
       <div className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)]">
@@ -239,9 +216,7 @@ function UsersPage() {
             <thead>
               <tr className="text-left text-xs font-semibold text-muted-foreground uppercase">
                 <th className="px-4 py-3">Name</th>
-                <th className="px-4 py-3">Username</th>
                 <th className="px-4 py-3">Work email</th>
-                <th className="px-4 py-3">Password</th>
                 <th className="px-4 py-3">Role</th>
                 <th className="px-4 py-3">Access</th>
                 <th className="w-40 px-4 py-3" />
@@ -253,9 +228,8 @@ function UsersPage() {
                   <td className="px-4 py-3 text-foreground">
                     {user.first_name} {user.last_name}
                   </td>
-                  <td className="px-4 py-3 text-muted-foreground">{user.username}</td>
                   <td className="px-4 py-3 whitespace-nowrap">
-                    {user.uses_microsoft ? (
+                    {user.has_signed_in ? (
                       <span className="text-foreground">{user.email}</span>
                     ) : (
                       <div className="flex items-center gap-2">
@@ -264,7 +238,7 @@ function UsersPage() {
                           className="h-8 w-52"
                           placeholder="name@ortizandco.com"
                           autoCapitalize="none"
-                          aria-label={`Work email for ${user.username}`}
+                          aria-label={`Work email for ${user.first_name} ${user.last_name}`}
                           value={emailDraft[user.id] ?? user.email ?? ""}
                           onChange={(event) =>
                             setEmailDraft((prev) => ({ ...prev, [user.id]: event.target.value }))
@@ -285,74 +259,25 @@ function UsersPage() {
                       </div>
                     )}
                   </td>
-                  <td className="px-4 py-3 whitespace-nowrap">
-                    {user.uses_microsoft ? (
-                      <span className="text-muted-foreground">Uses Microsoft</span>
-                    ) : user.password ? (
-                      <div className="flex items-center gap-2">
-                        <span className="num text-foreground">
-                          {shown[user.id] ? user.password : "••••••••"}
-                        </span>
-                        <button
-                          type="button"
-                          className="text-muted-foreground hover:text-foreground"
-                          aria-label={
-                            shown[user.id]
-                              ? `Hide password for ${user.username}`
-                              : `Show password for ${user.username}`
-                          }
-                          onClick={() =>
-                            setShown((prev) => ({ ...prev, [user.id]: !prev[user.id] }))
-                          }
-                        >
-                          {shown[user.id] ? (
-                            <EyeOff className="h-4 w-4" />
-                          ) : (
-                            <Eye className="h-4 w-4" />
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          className="text-muted-foreground hover:text-foreground"
-                          aria-label={`Copy password for ${user.username}`}
-                          onClick={() => {
-                            navigator.clipboard
-                              .writeText(user.password ?? "")
-                              .then(() => toast.success("Copied"))
-                              .catch(() => toast.error("Couldn't copy"));
-                          }}
-                        >
-                          <Copy className="h-4 w-4" />
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-2">
-                        <TwInput
-                          className="h-8 w-36"
-                          placeholder="Enter password"
-                          aria-label={`Password for ${user.username}`}
-                          value={draft[user.id] ?? ""}
-                          onChange={(event) =>
-                            setDraft((prev) => ({ ...prev, [user.id]: event.target.value }))
-                          }
-                        />
-                        <TwButton
-                          variant="secondary"
-                          className="whitespace-nowrap"
-                          disabled={saveMutation.isPending || !(draft[user.id] ?? "").trim()}
-                          onClick={() =>
-                            saveMutation.mutate({
-                              id: user.id,
-                              password: (draft[user.id] ?? "").trim(),
-                            })
-                          }
-                        >
-                          Save
-                        </TwButton>
-                      </div>
-                    )}
+                  <td className="px-4 py-3">
+                    <select
+                      className="h-8 cursor-pointer rounded-md bg-card px-2 text-foreground ring-1 ring-border ring-inset disabled:cursor-not-allowed disabled:opacity-60"
+                      aria-label={`Role for ${user.first_name} ${user.last_name}`}
+                      value={user.role}
+                      disabled={
+                        user.is_owner || me?.profile?.id === user.id || roleMutation.isPending
+                      }
+                      onChange={(event) =>
+                        roleMutation.mutate({
+                          id: user.id,
+                          role: event.target.value as "admin" | "user",
+                        })
+                      }
+                    >
+                      <option value="user">User</option>
+                      <option value="admin">Admin</option>
+                    </select>
                   </td>
-                  <td className="px-4 py-3 text-muted-foreground capitalize">{user.role}</td>
                   <td className="px-4 py-3">
                     <span
                       className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
@@ -361,20 +286,20 @@ function UsersPage() {
                           : "bg-destructive/10 text-destructive"
                       }`}
                     >
-                      {user.is_active ? "Active" : "No access"}
+                      {!user.is_active ? "No access" : user.has_signed_in ? "Active" : "Not signed in yet"}
                     </span>
                   </td>
                   <td className="px-4 py-3 text-right whitespace-nowrap">
                     <div className="flex items-center justify-end gap-2">
-                      {me?.profile?.id === user.id ? null : (
+                      {user.is_owner || me?.profile?.id === user.id ? null : (
                       <TwButton
                         variant="secondary"
                         className="whitespace-nowrap"
                         disabled={accessMutation.isPending}
                         aria-label={
                           user.is_active
-                            ? `Remove access for ${user.username}`
-                            : `Restore access for ${user.username}`
+                            ? `Remove access for ${user.first_name} ${user.last_name}`
+                            : `Restore access for ${user.first_name} ${user.last_name}`
                         }
                         onClick={() =>
                           accessMutation.mutate({ id: user.id, is_active: !user.is_active })
@@ -389,7 +314,7 @@ function UsersPage() {
               ))}
               {(users ?? []).length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-muted-foreground">
+                  <td colSpan={5} className="px-4 py-8 text-center text-muted-foreground">
                     No users yet.
                   </td>
                 </tr>
@@ -397,34 +322,6 @@ function UsersPage() {
             </tbody>
           </table>
         </div>
-
-        {pending?.length ? (
-          <section className="mt-6 rounded-2xl bg-card p-6 shadow-sm ring-1 ring-border">
-            <h2 className="text-base font-semibold text-foreground">Waiting for first sign-in</h2>
-            <ul className="mt-3 divide-y divide-border text-sm">
-              {pending.map((person) => (
-                <li key={person.email} className="flex items-center justify-between gap-4 py-3">
-                  <div className="min-w-0">
-                    <p className="text-foreground">
-                      {person.first_name} {person.last_name}
-                    </p>
-                    <p className="truncate text-muted-foreground">
-                      {person.email} · <span className="capitalize">{person.role}</span>
-                    </p>
-                  </div>
-                  <TwButton
-                    variant="secondary"
-                    disabled={removeMutation.isPending}
-                    aria-label={`Remove ${person.email}`}
-                    onClick={() => removeMutation.mutate(person.email)}
-                  >
-                    Remove
-                  </TwButton>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
         </div>
       </div>
     </main>

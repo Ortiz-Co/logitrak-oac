@@ -1,13 +1,25 @@
-import { createFileRoute, isRedirect, redirect, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Eye, EyeOff } from "lucide-react";
 
 import oacMark from "@/assets/oac-mark.svg";
 import freightLogo from "@/assets/freighttrak-logo.svg";
-import { supabase } from "@/integrations/supabase/client";
-import { TwButton, TwInput, TwLabel } from "@/components/ui/tw";
-import { checkMembership, microsoftSignInUrl, readOAuthError, saveSignInNotice, takeSignInNotice } from "@/lib/membership";
-import { usernameToEmail } from "@/lib/username";
+import { twButtonClass } from "@/components/ui/tw";
+import { getMe } from "@/lib/users.functions";
+
+const PROBLEMS: Record<string, string> = {
+  setup: "Sign-in isn't set up yet. An admin still needs to finish the site's settings.",
+  declined: "Microsoft sign-in was cancelled or not allowed. Please try again.",
+  expired: "That sign-in took too long. Please try again.",
+  secret: "Microsoft didn't accept this site's client secret. An admin needs to update it.",
+  refused: "Microsoft didn't accept the sign-in. If it keeps happening, tell an admin.",
+  not_added: "You don't have access yet. Ask an admin to add your work email.",
+  removed: "Your access has been removed. Ask an admin if you need it back.",
+  conflict: "This email is already connected to another Microsoft account. Ask an admin for help.",
+  failed: "Something went wrong on our side. Please try again in a minute.",
+  ended: "Your session ended. Please sign in again.",
+};
+
+type Search = { problem?: string; as?: string; signedout?: string };
 
 export const Route = createFileRoute("/auth")({
   ssr: false,
@@ -25,40 +37,27 @@ export const Route = createFileRoute("/auth")({
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { property: "og:image", content: "https://logitrak-oac.lovable.app/og-image.png" },
-      { name: "twitter:image", content: "https://logitrak-oac.lovable.app/og-image.png" },
     ],
   }),
+  validateSearch: (search: Record<string, unknown>): Search => {
+    const text = (name: string) =>
+      search[name] == null ? {} : { [name]: String(search[name]).slice(0, 200) };
+    return { ...text("problem"), ...text("as"), ...text("signedout") };
+  },
   beforeLoad: async () => {
-    const oauthError = readOAuthError();
-    if (oauthError) saveSignInNotice(oauthError);
-    try {
-      const { data } = await supabase.auth.getUser();
-      if (data.user) {
-        const problem = await checkMembership(data.user.id);
-        if (!problem) throw redirect({ to: "/shows" });
-        saveSignInNotice(problem);
-        await supabase.auth.signOut({ scope: "local" });
-      }
-    } catch (error) {
-      if (isRedirect(error)) throw error;
-      if (error instanceof Error && error.message.toLowerCase().includes("jwt issued at future")) {
-        await supabase.auth.signOut({ scope: "local" });
-      }
-    }
+    const me = await getMe().catch(() => null);
+    if (me?.profile) throw redirect({ to: "/shows" });
   },
   component: AuthPage,
 });
 
 function AuthPage() {
-  const navigate = useNavigate();
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
-  const [microsoftPending, setMicrosoftPending] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
-  const [keepSignedIn, setKeepSignedIn] = useState(true);
+  const { problem, as, signedout } = Route.useSearch();
+  const [opening, setOpening] = useState(false);
+  const message = problem ? (PROBLEMS[problem] ?? PROBLEMS["failed"]) : null;
+  const account = as && /^[^\s@<>]+@[^\s@<>]+$/.test(as) ? as : null;
+  // Let people choose the account when the last one didn't work or they just signed out.
+  const signIn = `/api/auth/login${problem || signedout ? "?pick=1" : ""}`;
 
   // Lock page scrolling while the sign-in screen is mounted.
   useEffect(() => {
@@ -74,41 +73,6 @@ function AuthPage() {
     };
   }, []);
 
-  // Explain why a sign-in attempt landed back here.
-  useEffect(() => {
-    const notice = takeSignInNotice();
-    if (notice) setError(notice);
-  }, []);
-
-  function onMicrosoft() {
-    setError(null);
-    setMicrosoftPending(true);
-    window.location.assign(microsoftSignInUrl(`${window.location.origin}/auth`));
-  }
-
-  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError(null);
-    setPending(true);
-    const { data: signedIn, error: signInError } = await supabase.auth.signInWithPassword({
-      email: usernameToEmail(username),
-      password,
-    });
-    if (signInError || !signedIn.user) {
-      setPending(false);
-      setError("Incorrect username or password.");
-      return;
-    }
-    const problem = await checkMembership(signedIn.user.id);
-    setPending(false);
-    if (problem) {
-      await supabase.auth.signOut({ scope: "local" });
-      setError(problem);
-      return;
-    }
-    await navigate({ to: "/shows", replace: true });
-  }
-
   return (
     <div className="flex h-[100dvh] max-h-[100dvh] flex-col overflow-hidden bg-background">
       <header className="flex shrink-0 items-center gap-3 border-b border-border px-6 py-5 sm:px-10">
@@ -121,11 +85,23 @@ function AuthPage() {
         <div className="w-full max-w-md rounded-2xl border border-border bg-card p-8 shadow-sm sm:p-10">
           <h1 className="sr-only">Log in</h1>
 
-          <TwButton
-            variant="secondary"
-            className="w-full gap-x-3 py-3 text-base font-semibold"
-            disabled={microsoftPending || pending}
-            onClick={onMicrosoft}
+          {message ? (
+            <div className="mb-6 text-sm" role="alert">
+              <p className="text-destructive">{message}</p>
+              {account ? (
+                <p className="mt-1 text-muted-foreground">You signed in as {account}.</p>
+              ) : null}
+            </div>
+          ) : signedout ? (
+            <p className="mb-6 text-center text-sm text-muted-foreground" role="status">
+              You're signed out.
+            </p>
+          ) : null}
+
+          <a
+            href={signIn}
+            onClick={() => setOpening(true)}
+            className={`${twButtonClass("secondary")} w-full gap-x-3 py-3 text-base`}
           >
             <svg viewBox="0 0 21 21" className="size-5" aria-hidden="true">
               <path fill="#f25022" d="M1 1h9v9H1z" />
@@ -133,83 +109,11 @@ function AuthPage() {
               <path fill="#00a4ef" d="M1 11h9v9H1z" />
               <path fill="#ffb900" d="M11 11h9v9h-9z" />
             </svg>
-            {microsoftPending ? "Opening Microsoft..." : "Sign in with Microsoft"}
-          </TwButton>
-
-          <div className="my-6 flex items-center gap-3 text-xs text-muted-foreground">
-            <span aria-hidden className="h-px flex-1 bg-border" />
-            or use your username
-            <span aria-hidden className="h-px flex-1 bg-border" />
-          </div>
-
-          <form className="space-y-4" onSubmit={onSubmit} noValidate>
-            <div>
-              <TwLabel htmlFor="username" className="sr-only">
-                Username
-              </TwLabel>
-              <TwInput
-                id="username"
-                value={username}
-                placeholder="Username"
-                autoComplete="username"
-                autoCapitalize="none"
-                maxLength={40}
-                className="rounded-xl px-4 py-3"
-                onChange={(event) => setUsername(event.target.value)}
-              />
-            </div>
-
-            <div className="relative">
-              <TwLabel htmlFor="password" className="sr-only">
-                Password
-              </TwLabel>
-              <TwInput
-                id="password"
-                type={showPassword ? "text" : "password"}
-                value={password}
-                placeholder="Password"
-                autoComplete="current-password"
-                maxLength={72}
-                className="rounded-xl px-4 py-3 pr-12"
-                onChange={(event) => setPassword(event.target.value)}
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword((value) => !value)}
-                aria-label={showPassword ? "Hide password" : "Show password"}
-                className="absolute inset-y-0 right-3 flex cursor-pointer items-center text-muted-foreground hover:text-foreground"
-              >
-                {showPassword ? (
-                  <Eye className="size-5" aria-hidden="true" />
-                ) : (
-                  <EyeOff className="size-5" aria-hidden="true" />
-                )}
-              </button>
-            </div>
-
-            <label className="flex cursor-pointer items-center gap-x-2.5 text-sm text-foreground">
-              <input
-                type="checkbox"
-                checked={keepSignedIn}
-                onChange={(event) => setKeepSignedIn(event.target.checked)}
-                className="size-4 cursor-pointer rounded border-border accent-primary"
-              />
-              Keep me signed in
-            </label>
-
-            {error ? (
-              <p className="text-sm text-destructive" role="alert">
-                {error}
-              </p>
-            ) : null}
-
-            <TwButton type="submit" className="w-full py-3 text-base font-semibold" disabled={pending || microsoftPending}>
-              {pending ? "Signing in..." : "Continue"}
-            </TwButton>
-          </form>
+            {opening ? "Opening Microsoft..." : "Sign in with Microsoft"}
+          </a>
 
           <p className="mt-6 text-center text-sm text-muted-foreground">
-            Accounts are created by your admin.
+            Use your Ortiz&Co. work account.
           </p>
         </div>
       </main>

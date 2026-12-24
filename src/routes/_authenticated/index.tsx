@@ -26,7 +26,6 @@ import {
   MapPin,
   Search,
   SlidersHorizontal,
-  Sparkles,
 
   SearchX,
   Store,
@@ -73,7 +72,6 @@ import { useOpenExhibitorCreate } from "@/lib/exhibitor-create-context";
 import { cn } from "@/lib/utils";
 import { ExhibitorForm } from "@/components/ExhibitorForm";
 import { AttachmentsField } from "@/components/AttachmentsField";
-import { ShipmentUpdatesDialog } from "@/components/ShipmentUpdatesDialog";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import {
   Sheet,
@@ -188,8 +186,6 @@ export const Route = createFileRoute("/_authenticated/")({
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { property: "og:image", content: "https://logitrak-oac.lovable.app/og-image.png" },
-      { name: "twitter:image", content: "https://logitrak-oac.lovable.app/og-image.png" },
     ],
   }),
   loader: async ({ context }) => {
@@ -216,7 +212,6 @@ function toInput(row: Exhibitor): ExhibitorInput {
 function TrackerPage() {
   const { data: exhibitors } = useSuspenseQuery(exhibitorsQuery);
   const { data: me } = useQuery(meQuery);
-  const [updatesFor, setUpdatesFor] = useState<Exhibitor | null>(null);
   const isAdmin = Boolean(me?.isAdmin);
   const { data: allUsers } = useQuery({ ...usersQuery, enabled: isAdmin });
   const openCreate = useOpenExhibitorCreate();
@@ -289,7 +284,7 @@ function TrackerPage() {
     for (const user of allUsers ?? []) {
       if (!user.initials) continue;
       const fullName = [user.first_name, user.last_name].filter(Boolean).join(" ").trim();
-      byInitials.set(user.initials, fullName || user.username);
+      byInitials.set(user.initials, fullName || user.initials);
     }
     return Array.from(byInitials, ([value, label]) => ({ value, label })).sort((a, b) =>
       a.label.localeCompare(b.label),
@@ -734,9 +729,6 @@ function TrackerPage() {
                   <TwButton variant="secondary" className="flex-1" onClick={() => { const r = detailRow; setDetailRow(null); setViewingFiles(r); }}>
                     <Paperclip className="h-4 w-4" /> Files ({detailRow.attachments?.length ?? 0})
                   </TwButton>
-                  <TwButton variant="secondary" onClick={() => { const r = detailRow; setDetailRow(null); setUpdatesFor(r); }} aria-label="Updates">
-                    <Sparkles className="h-4 w-4" />
-                  </TwButton>
                   <TwButton variant="danger" onClick={() => { const r = detailRow; setDetailRow(null); setPendingDelete(r); }} aria-label="Delete">
                     <Trash2 className="h-4 w-4" />
                   </TwButton>
@@ -916,14 +908,6 @@ function TrackerPage() {
                           <td className="w-24 min-w-24 px-1 py-2 text-center text-sm whitespace-nowrap">
                             {(
                               <div className="flex justify-center gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => setUpdatesFor(row)}
-                                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                                  aria-label={`Updates for ${row.exhibitor_name}`}
-                                >
-                                  <Sparkles className="h-4 w-4" />
-                                </button>
                                 <DropdownMenu>
                                   <DropdownMenuTrigger asChild>
                                     <button
@@ -949,13 +933,6 @@ function TrackerPage() {
                                     >
                                       <Paperclip className="mr-2 h-4 w-4" />
                                       Files ({row.attachments?.length ?? 0})
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem
-                                      className="cursor-pointer"
-                                      onSelect={() => setUpdatesFor(row)}
-                                    >
-                                      <Sparkles className="mr-2 h-4 w-4" />
-                                      Updates
                                     </DropdownMenuItem>
                                     <DropdownMenuItem
                                       className="cursor-pointer text-destructive focus:text-destructive"
@@ -1079,7 +1056,6 @@ function TrackerPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      <ShipmentUpdatesDialog shipment={updatesFor} onOpenChange={(o) => !o && setUpdatesFor(null)} />
       <Dialog open={!!viewingFiles} onOpenChange={(o) => !o && setViewingFiles(null)}>
         <DialogContent className="max-w-lg">
           <DialogTitle>Files · {viewingFiles?.exhibitor_name || viewingFiles?.show_name}</DialogTitle>

@@ -1,21 +1,16 @@
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
 import { routeTree } from "./routeTree.gen";
-import { supabase } from "@/integrations/supabase/client";
 
 function isUnauthorized(error: unknown) {
   return error instanceof Error && error.message.startsWith("Unauthorized");
 }
 
 let handlingAuthError = false;
-async function handleAuthError(error: unknown) {
+function handleAuthError(error: unknown) {
   if (!isUnauthorized(error) || handlingAuthError || typeof window === "undefined") return;
   handlingAuthError = true;
-  try {
-    await supabase.auth.signOut({ scope: "local" });
-  } finally {
-    window.location.replace("/auth");
-  }
+  window.location.replace("/auth?problem=ended");
 }
 
 export const getRouter = () => {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useRouterState } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
 import { Building2, ChevronDown, LayoutGrid, LogOut, Plus, Shield, User, Users } from "lucide-react";
 import oacMark from "@/assets/oac-mark.svg";
 import freightLogo from "@/assets/freighttrak-logo.svg";
@@ -12,7 +12,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { supabase } from "@/integrations/supabase/client";
 import { getMe } from "@/lib/users.functions";
 
 
@@ -23,35 +22,18 @@ export function SiteHeader({
   createOpen: boolean;
   onCreateNew: () => void;
 }) {
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const [hasSession, setHasSession] = useState(false);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
-  useEffect(() => {
-    let active = true;
-    supabase.auth.getSession().then(({ data }) => {
-      if (active) setHasSession(Boolean(data.session));
-    });
-    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
-      setHasSession(Boolean(session));
-    });
-    return () => {
-      active = false;
-      data.subscription.unsubscribe();
-    };
-  }, []);
-
   const { data: me } = useQuery({
     queryKey: ["me"],
     queryFn: () => getMe(),
     retry: false,
-    enabled: hasSession && pathname !== "/auth",
+    enabled: pathname !== "/auth",
   });
 
   // Render only after hydration: the server has no session, so a server-rendered
@@ -60,11 +42,8 @@ export function SiteHeader({
 
   const onTracker = pathname === "/";
 
-  async function signOut() {
-    await queryClient.cancelQueries();
-    queryClient.clear();
-    await supabase.auth.signOut();
-    await navigate({ to: "/auth", replace: true });
+  function signOut() {
+    window.location.assign("/api/auth/logout");
   }
 
   return (
@@ -80,7 +59,7 @@ export function SiteHeader({
         </Link>
 
         <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
-          {onTracker && me ? (
+          {onTracker && me?.profile ? (
             <button
               type="button"
               onClick={onCreateNew}
@@ -118,7 +97,7 @@ export function SiteHeader({
                     {me.profile.first_name} {me.profile.last_name}
                   </span>
                   <span className="block text-xs text-muted-foreground">
-                    {me.profile.username}
+                    {me.profile.email}
                   </span>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
@@ -150,7 +129,7 @@ export function SiteHeader({
                     </Link>
                   </DropdownMenuItem>
                 ) : null}
-                <DropdownMenuItem onSelect={() => void signOut()} className="cursor-pointer">
+                <DropdownMenuItem onSelect={signOut} className="cursor-pointer">
                   <LogOut className="mr-2 h-4 w-4" />
                   Log out
                 </DropdownMenuItem>
