@@ -2,7 +2,6 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
 import companyLogo from "@/assets/ortiz-and-co-logo.svg";
-import logoLight from "@/assets/freighttrak-logo-light.svg";
 import { HallFloor } from "@/components/HallFloor";
 import { getMe } from "@/lib/users.functions";
 
@@ -79,11 +78,7 @@ function AuthPage() {
       <div className="relative overflow-hidden bg-[#0a1b2d] lg:order-2">
         <HallFloor className="absolute inset-0 size-full" />
         <div className="absolute inset-0 flex items-center justify-center">
-          <img
-            src={logoLight}
-            alt="LogiTrak"
-            className="h-auto w-[min(44%,340px)]"
-          />
+          <span className="app-title text-[clamp(28px,4vw,54px)]! text-white!">LogiTrak</span>
         </div>
       </div>
 
