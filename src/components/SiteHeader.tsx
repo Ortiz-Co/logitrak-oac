@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import companyLogo from "@/assets/ortiz-and-co-logo.svg";
-import logo from "@/assets/freighttrak-logo.svg";
 import { getMe } from "@/lib/users.functions";
 import { cn } from "@/lib/utils";
 
@@ -46,7 +45,7 @@ export function SiteHeader({
       <Link to="/" className="flex items-center gap-3 rounded sm:gap-4" aria-label="LogiTrak home">
         <img src={companyLogo} alt="" className="h-[clamp(20px,6vw,28px)] w-auto" />
         <span aria-hidden className="h-[34px] w-0.5 bg-[#ffdf6c]" />
-        <img src={logo} alt="LogiTrak" className="h-[clamp(15px,4.4vw,20px)] w-auto" />
+        <span className="app-title">LogiTrak</span>
       </Link>
 
       {me?.profile ? (
